@@ -1,0 +1,19 @@
+diff --git a/app/concessions/page.tsx b/app/concessions/page.tsx
+index 8708a52..a56a9e2 100644
+--- a/app/concessions/page.tsx
++++ b/app/concessions/page.tsx
+@@ -120 +120 @@ export default function ConcessionsPage() {
+-    const out: { game: Game; double: boolean; rows: { id: string; t: number | null; same: string[]; blocked: boolean; pending: boolean; ok: boolean }[] }[] = [];
++    const out: { game: Game; double: boolean; boysOnly: boolean; rows: { id: string; t: number | null; same: string[]; blocked: boolean; pending: boolean; ok: boolean }[] }[] = [];
+@@ -134 +134,2 @@ export default function ConcessionsPage() {
+-      if (rows.length) out.push({ game: d, double, rows });
++      const boysOnly = g.length > 0 && !g.some(x => x.k[0] === "g");
++      if (rows.length) out.push({ game: d, double, boysOnly, rows });
+@@ -256 +257 @@ export default function ConcessionsPage() {
+-        {days.map(({ game, double, rows }) => (
++        {days.map(({ game, double, boysOnly, rows }) => (
+@@ -261,0 +263 @@ export default function ConcessionsPage() {
++            {boysOnly && <p className="text-amber-300 text-xs font-semibold mb-2">Boys-only night: Varsity families work the JV2/JV time slot.</p>}
+@@ -269,0 +272,2 @@ export default function ConcessionsPage() {
++                    {boysOnly && r.same.some(k => k === "bf" || k === "bj") && <div className="text-amber-300 text-xs font-bold mt-0.5">Varsity families work this time</div>}
++                    {boysOnly && r.same.includes("bv") && !r.same.some(k => k === "bf" || k === "bj") && <div className="text-gray-500 text-xs mt-0.5">Varsity is playing - families work the JV2/JV time</div>}

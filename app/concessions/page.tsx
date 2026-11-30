@@ -122,16 +122,18 @@ export default function ConcessionsPage() {
       const g = Object.entries(d.games).map(([k, t]) => ({ k, t: mins(t) }));
       const double = g.some(x => x.k[0] === "b") && g.some(x => x.k[0] === "g");
       if (filter === "double" && !double) continue;
+      const boysOnly = g.length > 0 && !g.some(x => x.k[0] === "g");
+      // Boys-only night: one team's game ends as the next begins, so the 20-minute early arrival is not counted against the other team's families.
+      const early = boysOnly ? 0 : 20;
       const rows = [];
       for (const t of [...new Set(g.map(x => x.t))].sort((a, b) => (a ?? 9999) - (b ?? 9999))) {
         const same = g.filter(x => x.t === t).map(x => x.k);
-        const blocked = g.some(x => mine.includes(x.k) && (t === null || x.t === null || (t - 20 < x.t + 90 && t + 90 > x.t)));
+        const blocked = g.some(x => mine.includes(x.k) && (t === null || x.t === null || (t - early < x.t + 90 && t + 90 > x.t)));
         const pending = t === null || g.some(x => x.t === null && mine.includes(x.k));
         const ok = mine.length > 0 && !blocked && !pending;
         if (filter === "eligible" && !ok) continue;
         rows.push({ id: `${d.date}-${t}`, t, same, blocked, pending, ok });
       }
-      const boysOnly = g.length > 0 && !g.some(x => x.k[0] === "g");
       if (rows.length) out.push({ game: d, double, boysOnly, rows });
     }
     return out;
@@ -260,7 +262,7 @@ export default function ConcessionsPage() {
               {new Date(game.date + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "long", day: "numeric" })} &middot; {game.opp}{" "}
               {double && <span className="ml-1 text-xs font-bold px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 align-middle">Doubleheader</span>}
             </h2>
-            {boysOnly && <p className="text-amber-300 text-xs font-semibold mb-2">Boys-only night: Varsity families work the JV2/JV time slot.</p>}
+            {boysOnly && <p className="text-amber-300 text-xs font-semibold mb-2">Boys-only night: Varsity families work the JV2/JV time slot, and JV2/JV families work the Varsity time slot.</p>}
             {rows.map(r => {
               const filled = (view.bookings[r.id] || []).filter(Boolean).length;
               return (
@@ -270,7 +272,7 @@ export default function ConcessionsPage() {
                     <div className="text-blue-300 text-sm font-semibold">{r.t === null ? "Arrival TBD" : `Volunteer arrival: ${fmt(r.t - 20)}`}</div>
                     <div className="text-gray-300 text-sm">{r.same.map(k => view.teams[k]).join(" / ")}</div>
                     {boysOnly && r.same.some(k => k === "bf" || k === "bj") && <div className="text-amber-300 text-xs font-bold mt-0.5">Varsity families work this time</div>}
-                    {boysOnly && r.same.includes("bv") && !r.same.some(k => k === "bf" || k === "bj") && <div className="text-gray-500 text-xs mt-0.5">Varsity is playing - families work the JV2/JV time</div>}
+                    {boysOnly && r.same.includes("bv") && !r.same.some(k => k === "bf" || k === "bj") && <div className="text-amber-300 text-xs font-bold mt-0.5">JV2/JV families work this time</div>}
                     <div className={`text-xs mt-1 ${r.blocked || r.pending ? "text-red-400" : "text-gray-500"}`}>
                       {r.pending ? "Pending game time" : r.blocked ? "Game conflict" : !mine.length ? "Select athlete team(s) to sign up" : "Available to your team"} &middot; {filled}/{view.slots} filled
                     </div>

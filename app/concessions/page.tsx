@@ -117,7 +117,7 @@ export default function ConcessionsPage() {
 
   const days = useMemo(() => {
     if (!view) return [];
-    const out: { game: Game; double: boolean; rows: { id: string; t: number | null; same: string[]; blocked: boolean; pending: boolean; ok: boolean }[] }[] = [];
+    const out: { game: Game; double: boolean; boysOnly: boolean; rows: { id: string; t: number | null; same: string[]; blocked: boolean; pending: boolean; ok: boolean }[] }[] = [];
     for (const d of view.games) {
       const g = Object.entries(d.games).map(([k, t]) => ({ k, t: mins(t) }));
       const double = g.some(x => x.k[0] === "b") && g.some(x => x.k[0] === "g");
@@ -131,7 +131,8 @@ export default function ConcessionsPage() {
         if (filter === "eligible" && !ok) continue;
         rows.push({ id: `${d.date}-${t}`, t, same, blocked, pending, ok });
       }
-      if (rows.length) out.push({ game: d, double, rows });
+      const boysOnly = g.length > 0 && !g.some(x => x.k[0] === "g");
+      if (rows.length) out.push({ game: d, double, boysOnly, rows });
     }
     return out;
   }, [view, mine, filter]);
@@ -253,12 +254,13 @@ export default function ConcessionsPage() {
 
         {days.length === 0 && <p className="text-gray-400 py-8 text-center">{mine.length ? "No games match that filter." : "Select your athlete's team(s) above to see where you can sign up."}</p>}
 
-        {days.map(({ game, double, rows }) => (
+        {days.map(({ game, double, boysOnly, rows }) => (
           <section key={game.date} className="glass rounded-2xl border border-white/10 p-5 break-inside-avoid">
             <h2 className="text-lg font-black text-white mb-1">
               {new Date(game.date + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "long", day: "numeric" })} &middot; {game.opp}{" "}
               {double && <span className="ml-1 text-xs font-bold px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 align-middle">Doubleheader</span>}
             </h2>
+            {boysOnly && <p className="text-amber-300 text-xs font-semibold mb-2">Boys-only night: Varsity families work the JV2/JV time slot.</p>}
             {rows.map(r => {
               const filled = (view.bookings[r.id] || []).filter(Boolean).length;
               return (
@@ -267,6 +269,8 @@ export default function ConcessionsPage() {
                     <div className="text-white font-bold">{fmt(r.t)}{r.t === null ? "" : ` - ${fmt(r.t + 90)}`}</div>
                     <div className="text-blue-300 text-sm font-semibold">{r.t === null ? "Arrival TBD" : `Volunteer arrival: ${fmt(r.t - 20)}`}</div>
                     <div className="text-gray-300 text-sm">{r.same.map(k => view.teams[k]).join(" / ")}</div>
+                    {boysOnly && r.same.some(k => k === "bf" || k === "bj") && <div className="text-amber-300 text-xs font-bold mt-0.5">Varsity families work this time</div>}
+                    {boysOnly && r.same.includes("bv") && !r.same.some(k => k === "bf" || k === "bj") && <div className="text-gray-500 text-xs mt-0.5">Varsity is playing - families work the JV2/JV time</div>}
                     <div className={`text-xs mt-1 ${r.blocked || r.pending ? "text-red-400" : "text-gray-500"}`}>
                       {r.pending ? "Pending game time" : r.blocked ? "Game conflict" : !mine.length ? "Select athlete team(s) to sign up" : "Available to your team"} &middot; {filled}/{view.slots} filled
                     </div>

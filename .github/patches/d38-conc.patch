@@ -1,0 +1,19 @@
+diff --git a/app/concessions/page.tsx b/app/concessions/page.tsx
+index a56a9e2..0f05742 100644
+--- a/app/concessions/page.tsx
++++ b/app/concessions/page.tsx
+@@ -124,0 +125,3 @@ export default function ConcessionsPage() {
++      const boysOnly = g.length > 0 && !g.some(x => x.k[0] === "g");
++      // Boys-only night: one team's game ends as the next begins, so the 20-minute early arrival is not counted against the other team's families.
++      const early = boysOnly ? 0 : 20;
+@@ -128 +131 @@ export default function ConcessionsPage() {
+-        const blocked = g.some(x => mine.includes(x.k) && (t === null || x.t === null || (t - 20 < x.t + 90 && t + 90 > x.t)));
++        const blocked = g.some(x => mine.includes(x.k) && (t === null || x.t === null || (t - early < x.t + 90 && t + 90 > x.t)));
+@@ -134 +136,0 @@ export default function ConcessionsPage() {
+-      const boysOnly = g.length > 0 && !g.some(x => x.k[0] === "g");
+@@ -263 +265 @@ export default function ConcessionsPage() {
+-            {boysOnly && <p className="text-amber-300 text-xs font-semibold mb-2">Boys-only night: Varsity families work the JV2/JV time slot.</p>}
++            {boysOnly && <p className="text-amber-300 text-xs font-semibold mb-2">Boys-only night: Varsity families work the JV2/JV time slot, and JV2/JV families work the Varsity time slot.</p>}
+@@ -273 +275 @@ export default function ConcessionsPage() {
+-                    {boysOnly && r.same.includes("bv") && !r.same.some(k => k === "bf" || k === "bj") && <div className="text-gray-500 text-xs mt-0.5">Varsity is playing - families work the JV2/JV time</div>}
++                    {boysOnly && r.same.includes("bv") && !r.same.some(k => k === "bf" || k === "bj") && <div className="text-amber-300 text-xs font-bold mt-0.5">JV2/JV families work this time</div>}

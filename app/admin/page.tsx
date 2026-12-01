@@ -1989,6 +1989,7 @@ function PagesTab({ adminKey }: { adminKey: string }) {
         {/* ── Assistant coaches list ── */}
         <div className="mt-4">
           <label className="block text-gray-400 text-xs font-semibold mb-2">Assistant / Staff Coaches <span className="text-gray-600 font-normal">(replaces the 4 default assistant coach cards)</span></label>
+          <a href="/high-school-coaches?edit=1" target="_blank" rel="noreferrer" className="inline-block mb-3 px-3 py-1.5 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-300 text-xs font-bold hover:bg-amber-500/30">Move the photos on the page &rarr;</a>
           <div className="space-y-3 mb-3">
             {content.hsCoaches.coaches.map(coach => (
               <div key={coach.id} className="glass rounded-xl border border-white/10 p-4 flex items-center gap-3">

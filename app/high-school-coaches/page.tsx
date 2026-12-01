@@ -2,6 +2,9 @@
 
 export const dynamic = "force-dynamic";
 import { photoStyle } from "@/lib/photo-pos";
+import { PhotoEditOverlay } from "@/components/photo-edit-overlay";
+
+type Pos = { x: number; y: number; zoom: number };
 import { motion } from "framer-motion";
 import { Users, Mail, Award, Star, ChevronDown, ChevronUp } from "lucide-react";
 import { useState, useEffect } from "react";
@@ -52,7 +55,8 @@ const GRADIENT_COLORS = [
 ];
 
 // ── Assistant coach card ──────────────────────────────────────────────────────
-function AssistantCard({ coach, color, i }: { coach: Coach; color: string; i: number }) {
+function AssistantCard({ coach, color, i, editing, pos, onPos }: { coach: Coach; color: string; i: number; editing?: boolean; pos?: Pos; onPos?: (p: Pos) => void }) {
+  const cur: Pos = pos ?? { x: coach.imageX ?? 50, y: coach.imageY ?? 0, zoom: coach.imageZoom ?? 1 };
   const [expanded, setExpanded] = useState(false);
   const paras   = (coach.bio || "").split("\n\n").filter(Boolean);
   const preview = paras[0] || "";
@@ -65,9 +69,10 @@ function AssistantCard({ coach, color, i }: { coach: Coach; color: string; i: nu
       className="glass rounded-3xl border border-white/10 overflow-hidden flex flex-col">
       <div className="relative overflow-hidden aspect-[4/3]">
         {coach.imageUrl
-          ? <img src={coach.imageUrl} alt={coach.name} className="w-full h-full object-cover" style={photoStyle(coach.imageX, coach.imageY, coach.imageZoom)} />
+          ? <img src={coach.imageUrl} alt={coach.name} className="w-full h-full object-cover" style={photoStyle(cur.x, cur.y, cur.zoom)} />
           : <div className={`w-full h-full bg-gradient-to-br ${color} flex items-center justify-center`}><Users className="w-16 h-16 text-white/30" /></div>}
         <div className={`absolute inset-0 bg-gradient-to-t ${color} opacity-60`} />
+        {editing && coach.imageUrl && onPos && <PhotoEditOverlay x={cur.x} y={cur.y} zoom={cur.zoom} onChange={onPos} />}
         <div className="absolute bottom-0 left-0 right-0 p-5">
           <div className="font-black text-white text-xl leading-tight drop-shadow-lg">{coach.name}</div>
           <div className="text-white/80 text-xs font-semibold uppercase tracking-widest mt-0.5">{coach.title}</div>
@@ -109,6 +114,35 @@ export default function HighSchoolCoachesPage() {
   const [featuredCoach,  setFeaturedCoach]  = useState<FeaturedCoach | null>(null);
   const [assistants,     setAssistants]     = useState<Coach[] | null>(null);
   const [loading,        setLoading]        = useState(true);
+
+  // Admin-only photo adjusting: open this page with ?edit=1
+  const [editOn,   setEditOn]   = useState(false);
+  const [unlocked, setUnlocked] = useState(false);
+  const [adminPw,  setAdminPw]  = useState("");
+  const [pwMsg,    setPwMsg]    = useState("");
+  const [pos,      setPos]      = useState<Record<string, Pos>>({});
+  const [saveMsg,  setSaveMsg]  = useState("");
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("edit") === "1") setEditOn(true);
+    const k = sessionStorage.getItem("hilhi-photo-edit-key");
+    if (k) { setAdminPw(k); fetch(`/api/content?key=${encodeURIComponent(k)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).then(r => { if (r.ok) setUnlocked(true); }).catch(() => {}); }
+  }, []);
+  async function unlockEdit(e: React.FormEvent) {
+    e.preventDefault(); setPwMsg("");
+    const r = await fetch(`/api/content?key=${encodeURIComponent(adminPw.trim())}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    if (r.ok) { sessionStorage.setItem("hilhi-photo-edit-key", adminPw.trim()); setUnlocked(true); } else setPwMsg("That password is not right.");
+  }
+  async function savePositions() {
+    setSaveMsg("Saving...");
+    try {
+      const fresh = await (await fetch("/api/content", { cache: "no-store" })).json() as SiteContent;
+      const hs = fresh.hsCoaches;
+      const coaches = (hs.coaches ?? []).map(c => pos[c.id] ? { ...c, imageX: pos[c.id].x, imageY: pos[c.id].y, imageZoom: pos[c.id].zoom } : c);
+      const featuredCoach = pos.featured && hs.featuredCoach ? { ...hs.featuredCoach, photoX: pos.featured.x, photoY: pos.featured.y, photoZoom: pos.featured.zoom } : hs.featuredCoach;
+      const r = await fetch(`/api/content?key=${encodeURIComponent(adminPw.trim())}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hsCoaches: { ...hs, coaches, featuredCoach } }) });
+      setSaveMsg(r.ok ? "Saved. Visitors now see these positions." : "Could not save. Please try again.");
+    } catch { setSaveMsg("Could not save. Please try again."); }
+  }
 
   useEffect(() => {
     fetch("/api/content")
@@ -169,8 +203,9 @@ export default function HighSchoolCoachesPage() {
             {/* Photo */}
             <div className="relative flex-shrink-0 lg:w-96">
               <div className="relative h-80 lg:h-full min-h-[400px] overflow-hidden">
-                <img src={featured.photo} alt={`Coach ${featured.name}`} className="w-full h-full object-cover" style={photoStyle(featured.photoX, featured.photoY, featured.photoZoom)} />
+                <img src={featured.photo} alt={`Coach ${featured.name}`} className="w-full h-full object-cover" style={photoStyle((pos.featured ?? { x: featured.photoX ?? 50 }).x, (pos.featured ?? { y: featured.photoY ?? 0 } as Pos).y, (pos.featured ?? { zoom: featured.photoZoom ?? 1 } as Pos).zoom)} />
                 <div className="absolute inset-0 bg-gradient-to-t from-[#080D1A] via-transparent to-transparent lg:bg-gradient-to-r lg:from-transparent lg:to-[#080D1A]/80" />
+                {editOn && unlocked && featured.photo && <PhotoEditOverlay x={pos.featured?.x ?? featured.photoX ?? 50} y={pos.featured?.y ?? featured.photoY ?? 0} zoom={pos.featured?.zoom ?? featured.photoZoom ?? 1} onChange={p => setPos(s => ({ ...s, featured: p }))} />}
               </div>
               <div className="absolute bottom-6 left-6 right-6 lg:bottom-8 lg:left-8">
                 <div className="inline-flex items-center gap-2 bg-blue-600/90 backdrop-blur border border-blue-400/30 rounded-2xl px-4 py-2">
@@ -238,11 +273,35 @@ export default function HighSchoolCoachesPage() {
                 coach={c}
                 color={"color" in c ? (c as any).color : GRADIENT_COLORS[i % GRADIENT_COLORS.length]}
                 i={i}
+                editing={editOn && unlocked}
+                pos={pos[c.id]}
+                onPos={p => setPos(s => ({ ...s, [c.id]: p }))}
               />
             ))}
           </div>
         )}
       </section>
+
+      {editOn && (
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 w-[min(94vw,640px)] rounded-2xl border border-amber-400/60 bg-[#101a33] shadow-2xl p-4 text-sm">
+          {!unlocked ? (
+            <form onSubmit={unlockEdit} className="flex flex-wrap items-center gap-2">
+              <span className="text-amber-300 font-bold">Adjust photos</span>
+              <input type="password" value={adminPw} onChange={e => setAdminPw(e.target.value)} placeholder="Admin password" aria-label="Admin password"
+                className="flex-1 min-w-[140px] px-3 py-2 rounded-lg bg-white/5 border border-white/20 text-white placeholder-gray-500" />
+              <button className="px-4 py-2 rounded-lg bg-blue-600 text-white font-bold">Unlock</button>
+              {pwMsg && <span className="text-red-400 text-xs w-full">{pwMsg}</span>}
+            </form>
+          ) : (
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-gray-200 flex-1 min-w-[200px]"><b className="text-amber-300">Adjust photos:</b> drag any photo to move it. Use + / - on a photo to zoom.</span>
+              <button onClick={savePositions} className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold">Save positions</button>
+              <button onClick={() => { setEditOn(false); setPos({}); setSaveMsg(""); }} className="px-3 py-2 rounded-lg border border-white/25 text-gray-300">Done</button>
+              {saveMsg && <span className="text-xs text-emerald-300 w-full">{saveMsg}</span>}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* CTA */}
       <section className="relative overflow-hidden border-t border-white/10">

@@ -1359,6 +1359,8 @@ function Toggle({ label, checked, onChange, desc }: { label:string; checked:bool
 
 function PagesTab({ adminKey }: { adminKey: string }) {
   const [content,    setContent]   = useState<SiteContent | null>(null);
+  const [dragCoachId, setDragCoachId] = useState<string | null>(null);
+  const [overCoachId, setOverCoachId] = useState<string | null>(null);
   const [section,    setSection]   = useState<string | null>("tryout");
   const [saving,     setSaving]    = useState<string | null>(null);
   const [saved,      setSaved]     = useState<string | null>(null);
@@ -1421,6 +1423,21 @@ function PagesTab({ adminKey }: { adminKey: string }) {
     if (!coach.id) coach.id = makeId();
     save(key, { [key]: { ...current, coaches: [...coaches, coach] } } as Partial<SiteContent>);
     setEditCoach({ type:"youth", coach:null });
+  };
+  // Drag a coach row (or use the arrows) to change the order they appear on the High School Coaches page. Saves right away.
+  const moveHsCoach = (fromId:string, toId:string) => {
+    if (!content || fromId === toId) return;
+    const list = [...content.hsCoaches.coaches];
+    const from = list.findIndex(c => c.id === fromId), to = list.findIndex(c => c.id === toId);
+    if (from < 0 || to < 0) return;
+    const [m] = list.splice(from, 1);
+    list.splice(to, 0, m);
+    save("hsCoaches", { hsCoaches: { ...content.hsCoaches, coaches: list } });
+  };
+  const shiftHsCoach = (id:string, d:number) => {
+    if (!content) return;
+    const list = content.hsCoaches.coaches; const i = list.findIndex(c => c.id === id); const t = list[i + d];
+    if (t) moveHsCoach(id, t.id);
   };
   const deleteCoach = (type:"youth"|"hs", id:string) => {
     const key     = type === "youth" ? "youthCoaches" : "hsCoaches";
@@ -1989,10 +2006,22 @@ function PagesTab({ adminKey }: { adminKey: string }) {
         {/* ── Assistant coaches list ── */}
         <div className="mt-4">
           <label className="block text-gray-400 text-xs font-semibold mb-2">Assistant / Staff Coaches <span className="text-gray-600 font-normal">(replaces the 4 default assistant coach cards)</span></label>
-          <a href="/high-school-coaches?edit=1" target="_blank" rel="noreferrer" className="inline-block mb-3 px-3 py-1.5 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-300 text-xs font-bold hover:bg-amber-500/30">Move the photos on the page &rarr;</a>
           <div className="space-y-3 mb-3">
-            {content.hsCoaches.coaches.map(coach => (
-              <div key={coach.id} className="glass rounded-xl border border-white/10 p-4 flex items-center gap-3">
+            <p className="text-gray-500 text-xs -mt-1">Drag a coach by the handle (or use the arrows) to change the order on the website. The order saves automatically.</p>
+            {content.hsCoaches.coaches.map((coach, ci) => (
+              <div key={coach.id}
+                draggable
+                onDragStart={e => { setDragCoachId(coach.id); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", coach.id); }}
+                onDragOver={e => { if (dragCoachId) { e.preventDefault(); setOverCoachId(coach.id); } }}
+                onDragLeave={() => setOverCoachId(o => o === coach.id ? null : o)}
+                onDrop={e => { e.preventDefault(); if (dragCoachId) moveHsCoach(dragCoachId, coach.id); setDragCoachId(null); setOverCoachId(null); }}
+                onDragEnd={() => { setDragCoachId(null); setOverCoachId(null); }}
+                className={`glass rounded-xl border p-4 flex items-center gap-3 transition-all ${overCoachId === coach.id && dragCoachId && dragCoachId !== coach.id ? "border-amber-400 bg-amber-400/10" : "border-white/10"} ${dragCoachId === coach.id ? "opacity-40" : ""}`}>
+                <div className="flex flex-col items-center flex-shrink-0 select-none">
+                  <button type="button" aria-label="Move up" disabled={ci === 0} onClick={() => shiftHsCoach(coach.id, -1)} className="text-gray-400 hover:text-white disabled:opacity-20 leading-none px-1">&#9650;</button>
+                  <span title="Drag to reorder" className="cursor-grab text-gray-500 text-lg leading-none py-0.5">&#8942;&#8942;</span>
+                  <button type="button" aria-label="Move down" disabled={ci === content.hsCoaches.coaches.length - 1} onClick={() => shiftHsCoach(coach.id, 1)} className="text-gray-400 hover:text-white disabled:opacity-20 leading-none px-1">&#9660;</button>
+                </div>
                 {coach.imageUrl && <img src={coach.imageUrl} alt={coach.name} className="w-12 h-12 rounded-full object-cover flex-shrink-0" style={photoStyle(coach.imageX, coach.imageY, coach.imageZoom)} />}
                 <div className="flex-1">
                   <div className="text-white font-semibold text-sm">{coach.name}</div>

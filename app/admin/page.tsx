@@ -637,6 +637,8 @@ import { MerchStockAdmin } from "./merch-stock-admin";
 import { saleActive } from "@/lib/merch-sale";
 import { RichEditor, plainToHtml, isHtmlEmpty } from "./rich-editor";
 import { EMAIL_THEMES, getEmailTheme } from "@/lib/email-themes";
+import { PhotoPositioner } from "./photo-positioner";
+import { photoStyle } from "@/lib/photo-pos";
 import { AiWriter } from "./ai-writer";
 
 // VouchersTab — Create and manage discount promo codes
@@ -1371,7 +1373,7 @@ function PagesTab({ adminKey }: { adminKey: string }) {
     if (!content) return;
     setSaving(key);
     const updated = { ...content, ...patch };
-    await fetch(`/api/content?key=${adminKey}`, { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(updated) });
+    await fetch(`/api/content?key=${adminKey}`, { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(patch) });
     setContent(updated);
     setSaving(null); setSaved(key); setTimeout(()=>setSaved(null), 2500);
   }
@@ -1861,7 +1863,7 @@ function PagesTab({ adminKey }: { adminKey: string }) {
         <div className="space-y-3 mb-3">
           {content.youthCoaches.coaches.map(coach => (
             <div key={coach.id} className="glass rounded-xl border border-white/10 p-4 flex items-center gap-3">
-              {coach.imageUrl && <img src={coach.imageUrl} alt={coach.name} className="w-12 h-12 rounded-full object-cover flex-shrink-0" />}
+              {coach.imageUrl && <img src={coach.imageUrl} alt={coach.name} className="w-12 h-12 rounded-full object-cover flex-shrink-0" style={photoStyle(coach.imageX, coach.imageY, coach.imageZoom)} />}
               <div className="flex-1">
                 <div className="text-white font-semibold text-sm">{coach.name}</div>
                 <div className="text-gray-500 text-xs">{coach.title}{(coach.roster?.length ?? 0) > 0 ? ` · ${coach.roster!.length} players` : ""}</div>
@@ -1912,6 +1914,8 @@ function PagesTab({ adminKey }: { adminKey: string }) {
               <IF label="Title / Role" value={content.hsCoaches.featuredCoach.title} onChange={v => setContent(p => p ? {...p, hsCoaches:{...p.hsCoaches, featuredCoach:{...p.hsCoaches.featuredCoach, title:v}}} : p)} ph="Boys Varsity Head Coach" />
             </div>
             <ImageField label="Photo" value={content.hsCoaches.featuredCoach.photo} onChange={v => setContent(p => p ? {...p, hsCoaches:{...p.hsCoaches, featuredCoach:{...p.hsCoaches.featuredCoach, photo:v}}} : p)} adminKey={adminKey} />
+            <PhotoPositioner src={content.hsCoaches.featuredCoach.photo} aspect="1 / 1" x={content.hsCoaches.featuredCoach.photoX} y={content.hsCoaches.featuredCoach.photoY} zoom={content.hsCoaches.featuredCoach.photoZoom}
+              onChange={v => setContent(p => p ? {...p, hsCoaches:{...p.hsCoaches, featuredCoach:{...p.hsCoaches.featuredCoach, photoX:v.x, photoY:v.y, photoZoom:v.zoom}}} : p)} />
 
             {/* Bio paragraphs */}
             <div>
@@ -1988,7 +1992,7 @@ function PagesTab({ adminKey }: { adminKey: string }) {
           <div className="space-y-3 mb-3">
             {content.hsCoaches.coaches.map(coach => (
               <div key={coach.id} className="glass rounded-xl border border-white/10 p-4 flex items-center gap-3">
-                {coach.imageUrl && <img src={coach.imageUrl} alt={coach.name} className="w-12 h-12 rounded-full object-cover flex-shrink-0" />}
+                {coach.imageUrl && <img src={coach.imageUrl} alt={coach.name} className="w-12 h-12 rounded-full object-cover flex-shrink-0" style={photoStyle(coach.imageX, coach.imageY, coach.imageZoom)} />}
                 <div className="flex-1">
                   <div className="text-white font-semibold text-sm">{coach.name}</div>
                   <div className="text-gray-500 text-xs">{coach.title}{coach.email ? ` · ${coach.email}` : ""}</div>
@@ -2191,6 +2195,8 @@ function PagesTab({ adminKey }: { adminKey: string }) {
             <IF label="Email"   value={editCoach.coach.email ?? ""} onChange={v => setEditCoach(p=>({...p, coach:p.coach?{...p.coach,email:v}:null}))} ph="coach@example.com" />
             <TF label="Bio (separate paragraphs with a blank line)" value={editCoach.coach.bio} onChange={v => setEditCoach(p=>({...p, coach:p.coach?{...p.coach,bio:v}:null}))} rows={5} />
             <ImageField label="Photo" value={editCoach.coach.imageUrl} onChange={v => setEditCoach(p=>({...p, coach:p.coach?{...p.coach,imageUrl:v}:null}))} adminKey={adminKey} />
+            <PhotoPositioner src={editCoach.coach.imageUrl} x={editCoach.coach.imageX} y={editCoach.coach.imageY} zoom={editCoach.coach.imageZoom}
+              onChange={v => setEditCoach(p=>({...p, coach:p.coach?{...p.coach,imageX:v.x,imageY:v.y,imageZoom:v.zoom}:null}))} />
             {/* Roster — only shown for youth coaches */}
             {editCoach.type === "youth" && (
               <div>

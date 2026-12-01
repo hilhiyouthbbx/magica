@@ -1,6 +1,7 @@
 "use client";
 
 export const dynamic = "force-dynamic";
+import { photoStyle } from "@/lib/photo-pos";
 import { motion } from "framer-motion";
 import { Users, Mail, Award, Star, ChevronDown, ChevronUp } from "lucide-react";
 import { useState, useEffect } from "react";
@@ -64,7 +65,7 @@ function AssistantCard({ coach, color, i }: { coach: Coach; color: string; i: nu
       className="glass rounded-3xl border border-white/10 overflow-hidden flex flex-col">
       <div className="relative overflow-hidden aspect-[4/3]">
         {coach.imageUrl
-          ? <img src={coach.imageUrl} alt={coach.name} className="w-full h-full object-cover object-top" />
+          ? <img src={coach.imageUrl} alt={coach.name} className="w-full h-full object-cover" style={photoStyle(coach.imageX, coach.imageY, coach.imageZoom)} />
           : <div className={`w-full h-full bg-gradient-to-br ${color} flex items-center justify-center`}><Users className="w-16 h-16 text-white/30" /></div>}
         <div className={`absolute inset-0 bg-gradient-to-t ${color} opacity-60`} />
         <div className="absolute bottom-0 left-0 right-0 p-5">
@@ -167,8 +168,8 @@ export default function HighSchoolCoachesPage() {
           <div className="flex flex-col lg:flex-row">
             {/* Photo */}
             <div className="relative flex-shrink-0 lg:w-96">
-              <div className="relative h-80 lg:h-full min-h-[400px]">
-                <img src={featured.photo} alt={`Coach ${featured.name}`} className="w-full h-full object-cover object-top" />
+              <div className="relative h-80 lg:h-full min-h-[400px] overflow-hidden">
+                <img src={featured.photo} alt={`Coach ${featured.name}`} className="w-full h-full object-cover" style={photoStyle(featured.photoX, featured.photoY, featured.photoZoom)} />
                 <div className="absolute inset-0 bg-gradient-to-t from-[#080D1A] via-transparent to-transparent lg:bg-gradient-to-r lg:from-transparent lg:to-[#080D1A]/80" />
               </div>
               <div className="absolute bottom-6 left-6 right-6 lg:bottom-8 lg:left-8">

@@ -41,6 +41,10 @@ export interface Coach {
   imageUrl: string;
   email?:   string;
   roster?:  string[];
+  // Where the photo sits in its frame (see lib/photo-pos.ts). Optional: older coaches use the default.
+  imageX?:    number;
+  imageY?:    number;
+  imageZoom?: number;
 }
 
 export interface CoachStat {
@@ -54,6 +58,9 @@ export interface FeaturedCoach {
   photo:    string;
   bioParas: string[];
   stats:    CoachStat[];
+  photoX?:    number;
+  photoY?:    number;
+  photoZoom?: number;
 }
 
 export interface VideoItem {

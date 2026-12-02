@@ -1,0 +1,235 @@
+diff --git a/app/admin/merch-stock-admin.tsx b/app/admin/merch-stock-admin.tsx
+index 0e76cb2..f381e4a 100644
+--- a/app/admin/merch-stock-admin.tsx
++++ b/app/admin/merch-stock-admin.tsx
+@@ -8 +8,2 @@ const SIZES = ["YS", "YM", "YL", "AXS", "AS", "AM", "AL", "AXL", "A2XL", "A3XL"]
+-interface Row { id: string; label: string; counts: Record<string, number> }
++interface Row { id: string; label: string; counts: Record<string, number>; productId?: string; variant?: string }
++interface Prod { id: string; name: string; isNew?: boolean; variants?: { color: string; label: string }[] }
+@@ -17,0 +19,2 @@ export function MerchStockAdmin({ adminKey }: { adminKey: string }) {
++  const [prods, setProds] = useState<Prod[]>([]);
++  useEffect(() => { fetch("/api/content", { cache: "no-store" }).then(r => r.json()).then(d => setProds(d?.merch?.products ?? [])).catch(() => {}); }, []);
+@@ -46,2 +49,13 @@ export function MerchStockAdmin({ adminKey }: { adminKey: string }) {
+-  const colTotal = (s: string) => rows.reduce((n, r) => n + (r.counts[s] || 0), 0);
+-  const grand = rows.reduce((n, r) => n + rowTotal(r), 0);
++  const colTotal = (s: string, logo: boolean) => rows.filter(r => !!r.productId === logo).reduce((n, r) => n + (r.counts[s] || 0), 0);
++  const grandBlank = rows.filter(r => !r.productId).reduce((n, r) => n + rowTotal(r), 0);
++  const grandLogo = rows.filter(r => !!r.productId).reduce((n, r) => n + rowTotal(r), 0);
++  const prodById = (id?: string) => prods.find(p => p.id === id);
++  const logoLabel = (pid: string, variant: string) => { const p = prodById(pid); const v = p?.variants?.find(x => x.color === variant); return `${p?.name || "Logo item"}${v ? " - " + v.label : ""}`; };
++  const setProduct = (i: number, pid: string) => { const p = prodById(pid); const v = p?.variants?.[0]?.color || ""; set(i, { productId: pid, variant: v, label: logoLabel(pid, v) }); };
++  const setVariant = (i: number, v: string) => set(i, { variant: v, label: logoLabel(rows[i].productId || "", v) });
++  const addNewItems = () => {
++    const have = new Set(rows.filter(r => r.productId).map(r => `${r.productId}|${r.variant || ""}`));
++    const add: Row[] = [];
++    prods.filter(p => p.isNew).forEach(p => (p.variants?.length ? p.variants.map(v => v.color) : [""]).forEach(v => { if (!have.has(`${p.id}|${v}`)) add.push({ id: newId(), productId: p.id, variant: v, label: logoLabel(p.id, v), counts: {} }); }));
++    if (add.length) setRows([...rows, ...add]); else setNote({ t: "Every NEW item is already listed." });
++  };
+@@ -52 +66 @@ export function MerchStockAdmin({ adminKey }: { adminKey: string }) {
+-      <p className="text-gray-400 text-sm">Blank garments left, by color and size. Any design can go on any garment, so this is counted by garment, not by design. On the merch page, a hoodie color or size that reaches zero shows "Not available," and each hoodie order lowers these counts automatically.</p>
++      <p className="text-gray-400 text-sm">Blank garments left, by color and size. This table counts blank hoodies for the older designs, where any design can go on any garment. Logo items with their own numbers are in the By logo table below. On the merch page, a hoodie color or size that reaches zero shows "Not available," and each hoodie order lowers these counts automatically.</p>
+@@ -64 +78 @@ export function MerchStockAdmin({ adminKey }: { adminKey: string }) {
+-            {rows.map((r, i) => (
++            {rows.map((r, i) => r.productId ? null : (
+@@ -78,2 +92,2 @@ export function MerchStockAdmin({ adminKey }: { adminKey: string }) {
+-              {SIZES.map(s => <td key={s} className="px-1 py-2 text-center text-gray-300 font-semibold">{colTotal(s)}</td>)}
+-              <td className="px-2 py-2 text-center font-black text-emerald-300">{grand}</td>
++              {SIZES.map(s => <td key={s} className="px-1 py-2 text-center text-gray-300 font-semibold">{colTotal(s, false)}</td>)}
++              <td className="px-2 py-2 text-center font-black text-emerald-300">{grandBlank}</td>
+@@ -84,0 +99,56 @@ export function MerchStockAdmin({ adminKey }: { adminKey: string }) {
++      <div className="pt-2 border-t border-white/10 space-y-3">
++        <div>
++          <h4 className="text-white font-bold text-sm">By logo</h4>
++          <p className="text-gray-400 text-xs">List the logo items you have made and how many of each color and size are left. Once an item is listed here, customers can only buy the colors and sizes that have a number. Items not listed here are not limited.</p>
++        </div>
++        <div className="overflow-x-auto">
++          <table className="w-full text-sm min-w-[980px]">
++            <thead>
++              <tr className="text-gray-400 text-xs">
++                <th className="text-left px-2 py-2 w-56">Logo item</th>
++                <th className="text-left px-2 py-2 w-32">Color</th>
++                {SIZES.map(s => <th key={s} className="px-1 py-2 w-14">{s}</th>)}
++                <th className="px-2 py-2 w-14">Total</th>
++                <th className="w-16" />
++              </tr>
++            </thead>
++            <tbody>
++              {rows.map((r, i) => !r.productId ? null : (
++                <tr key={r.id} className="border-t border-white/5">
++                  <td className="px-2 py-1.5">
++                    <select className={`${cell} text-left bg-gray-800`} value={r.productId} onChange={e => setProduct(i, e.target.value)} aria-label={`Logo item ${i + 1}`}>
++                      {!prodById(r.productId) && <option value={r.productId}>{r.label || "Removed item"}</option>}
++                      {prods.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
++                    </select>
++                  </td>
++                  <td className="px-2 py-1.5">
++                    {prodById(r.productId)?.variants?.length ? (
++                      <select className={`${cell} text-left bg-gray-800`} value={r.variant || ""} onChange={e => setVariant(i, e.target.value)} aria-label={`Color for ${r.label}`}>
++                        {prodById(r.productId)!.variants!.map(v => <option key={v.color} value={v.color}>{v.label}</option>)}
++                      </select>
++                    ) : <span className="text-gray-600 text-xs px-2">-</span>}
++                  </td>
++                  {SIZES.map(sz => (
++                    <td key={sz} className="px-1 py-1.5">
++                      <input className={cell} type="number" min="0" inputMode="numeric" value={r.counts[sz] ?? ""} placeholder="-" aria-label={`${r.label || "Logo item"} ${sz}`} onChange={e => setCount(i, sz, e.target.value)} />
++                    </td>
++                  ))}
++                  <td className="px-2 py-1.5 text-center font-bold text-white">{rowTotal(r)}</td>
++                  <td className="px-1 py-1.5"><button type="button" onClick={() => { if (confirm(`Remove "${r.label || "this row"}"?`)) setRows(rows.filter((_, j) => j !== i)); }} className="px-2 py-1 rounded-lg bg-red-500/15 text-red-300 text-xs hover:bg-red-500/25">Remove</button></td>
++                </tr>
++              ))}
++              {rows.every(r => !r.productId) && <tr><td colSpan={SIZES.length + 4} className="px-2 py-4 text-gray-500 text-xs text-center">No logo items listed yet.</td></tr>}
++              <tr className="border-t border-white/15">
++                <td className="px-2 py-2 text-gray-300 font-bold" colSpan={2}>Total left</td>
++                {SIZES.map(sz => <td key={sz} className="px-1 py-2 text-center text-gray-300 font-semibold">{colTotal(sz, true)}</td>)}
++                <td className="px-2 py-2 text-center font-black text-emerald-300">{grandLogo}</td>
++                <td />
++              </tr>
++            </tbody>
++          </table>
++        </div>
++        <div className="flex flex-wrap gap-2">
++          <button type="button" onClick={() => setRows([...rows, { id: newId(), productId: prods[0]?.id || "", variant: prods[0]?.variants?.[0]?.color || "", label: prods[0] ? logoLabel(prods[0].id, prods[0].variants?.[0]?.color || "") : "", counts: {} }])} disabled={prods.length === 0} className="px-3 py-1.5 rounded-lg bg-blue-600/30 border border-blue-500/40 text-blue-200 text-xs font-bold hover:bg-blue-600/40 disabled:opacity-40">+ Add logo item</button>
++          <button type="button" onClick={addNewItems} disabled={prods.length === 0} className="px-3 py-1.5 rounded-lg bg-white/10 border border-white/20 text-gray-200 text-xs font-bold hover:bg-white/20 disabled:opacity-40">+ Add every NEW item (all colors)</button>
++        </div>
++      </div>
+diff --git a/app/api/merch-stock/route.ts b/app/api/merch-stock/route.ts
+index ce6978e..55326bd 100644
+--- a/app/api/merch-stock/route.ts
++++ b/app/api/merch-stock/route.ts
+@@ -10 +10 @@ export async function GET() {
+-    { rows: s.rows.map(r => ({ id: r.id, label: r.label, counts: r.counts })) },
++    { rows: s.rows.map(r => ({ id: r.id, label: r.label, counts: r.counts, productId: r.productId, variant: r.variant })) },
+diff --git a/app/api/square-payment/route.ts b/app/api/square-payment/route.ts
+index 6a1ff54..34f2e66 100644
+--- a/app/api/square-payment/route.ts
++++ b/app/api/square-payment/route.ts
+@@ -4 +4 @@ import { saveContact } from "@/lib/contacts";
+-import { getMerchStock, shortfall, takeStock } from "@/lib/merch-stock";
++import { getMerchStock, shortfall, takeStock, logoStockLines } from "@/lib/merch-stock";
+@@ -58 +58 @@ export async function POST(req: NextRequest) {
+-    const stockLines = (cart as Array<{ color?: unknown; size?: unknown; qty?: unknown }>)
++    let stockLines = (cart as Array<{ color?: unknown; size?: unknown; qty?: unknown }>)
+@@ -61 +61 @@ export async function POST(req: NextRequest) {
+-    if (stockLines.length) {
++    {
+@@ -63 +63,3 @@ export async function POST(req: NextRequest) {
+-        const short = shortfall(await getMerchStock(), stockLines);
++        const stockNow = await getMerchStock();
++        stockLines = [...stockLines, ...logoStockLines(stockNow, cart)];
++        const short = shortfall(stockNow, stockLines);
+diff --git a/app/merch/page.tsx b/app/merch/page.tsx
+index 81419a3..6329a16 100644
+--- a/app/merch/page.tsx
++++ b/app/merch/page.tsx
+@@ -41 +41 @@ interface CartItem { productId:string; name:string; price:number; size:string; q
+-interface StockRow { id:string; label:string; counts:Record<string,number> }
++interface StockRow { id:string; label:string; counts:Record<string,number>; productId?:string; variant?:string }
+@@ -108,2 +108,12 @@ export default function MerchPage() {
+-  const hoodieRows = (stock ?? []).filter(r => /hood/i.test(r.label));
+-  const isTracked = (p: MerchProduct) => p.cat === "hoodie" && !(p.variants && p.variants.length) && hoodieRows.length > 0;
++  const hoodieRows = (stock ?? []).filter(r => !r.productId && /hood/i.test(r.label));
++  const logoRows = (stock ?? []).filter(r => r.productId);
++  // A product is tracked by logo once the inventory lists it: only listed colors and sizes with a number can be bought.
++  const isLogoTracked = (pid: string) => logoRows.some(r => r.productId === pid);
++  const logoLeft = (pid: string, variant: string | undefined, size: string) => {
++    const row = logoRows.find(r => r.productId === pid && (r.variant || "") === (variant || ""));
++    const inCart = cart.filter(i => i.productId === pid && (i.variant || "") === (variant || "") && i.size === size).reduce((n, i) => n + i.qty, 0);
++    return Math.max(0, (row?.counts[size] || 0) - inCart);
++  };
++  const logoVariantLeft = (pid: string, variant: string | undefined) => HOODIE_SIZES.reduce((n, sz) => n + logoLeft(pid, variant, sz), 0);
++  const logoSizeLeftAny = (p: MerchProduct, size: string) => (p.variants && p.variants.length ? p.variants.map(v => v.color) : [""]).reduce((n, v) => n + logoLeft(p.id, v, size), 0);
++  const isTracked = (p: MerchProduct) => p.cat === "hoodie" && !(p.variants && p.variants.length) && !isLogoTracked(p.id) && hoodieRows.length > 0;
+@@ -229,0 +240,2 @@ export default function MerchPage() {
++    const logoT = isLogoTracked(p.id);
++    if (logoT && size && size !== "__REQUIRED__" && logoLeft(p.id, variant, size) <= 0) return;
+@@ -243,0 +256 @@ export default function MerchPage() {
++    if (delta > 0 && !color && isLogoTracked(productId) && logoLeft(productId, variant, size) <= 0) return;
+@@ -271 +284 @@ export default function MerchPage() {
+-          cart: cart.map(i => ({ name: (i.colorLabel || i.variantLabel) ? `${i.name} (${i.colorLabel || i.variantLabel})` : i.name, size:i.size, qty:i.qty, price:eff(i.price), productId:i.productId, color:i.color })),
++          cart: cart.map(i => ({ name: (i.colorLabel || i.variantLabel) ? `${i.name} (${i.colorLabel || i.variantLabel})` : i.name, size:i.size, qty:i.qty, price:eff(i.price), productId:i.productId, color:i.color, variant:i.variant })),
+@@ -385 +398,2 @@ export default function MerchPage() {
+-                    const allGone = tracked && hoodieRows.every(r => colorLeft(r.id) <= 0);
++                    const logoT = isLogoTracked(p.id);
++                    const allGone = (tracked && hoodieRows.every(r => colorLeft(r.id) <= 0)) || (logoT && (p.variants && p.variants.length ? p.variants.map(v => v.color) : [""]).every(v => logoVariantLeft(p.id, v) <= 0));
+@@ -389 +403,2 @@ export default function MerchPage() {
+-                    const comboGone = tracked && !!selColor && !colorReq && !!sel && sel !== "__REQUIRED__" && leftOf(selColor, sel) <= 0;
++                    const chosenVar = vsel[p.id] && vsel[p.id] !== "__REQUIRED__" ? vsel[p.id] : undefined;
++                    const comboGone = (tracked && !!selColor && !colorReq && !!sel && sel !== "__REQUIRED__" && leftOf(selColor, sel) <= 0) || (logoT && !!sel && sel !== "__REQUIRED__" && (!hasVar || !!chosenVar) && logoLeft(p.id, chosenVar, sel) <= 0);
+@@ -416,6 +431,11 @@ export default function MerchPage() {
+-                                {p.variants!.map(v => (
+-                                  <button key={v.color} title={v.label} onClick={() => setVsel(x => ({ ...x, [p.id]: v.color }))}
+-                                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition-all ${
+-                                      vsel[p.id] === v.color ? "bg-blue-600 border-blue-500 text-white" : "border-white/20 text-gray-400 hover:border-blue-400 hover:text-white"
+-                                    }`}>{v.label}</button>
+-                                ))}
++                                {p.variants!.map(v => {
++                                  const vgone = logoT && logoVariantLeft(p.id, v.color) <= 0;
++                                  return (
++                                    <button key={v.color} disabled={vgone} title={vgone ? "Not available" : v.label}
++                                      onClick={() => { setVsel(x => ({ ...x, [p.id]: v.color })); if (logoT && sel && sel !== "__REQUIRED__" && logoLeft(p.id, v.color, sel) <= 0) setSizes(s => { const n = {...s}; delete n[p.id]; return n; }); }}
++                                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition-all ${
++                                        vgone ? "border-white/10 text-gray-600 line-through cursor-not-allowed"
++                                          : vsel[p.id] === v.color ? "bg-blue-600 border-blue-500 text-white" : "border-white/20 text-gray-400 hover:border-blue-400 hover:text-white"
++                                      }`}>{v.label}{vgone ? " (not available)" : ""}</button>
++                                  );
++                                })}
+@@ -454,2 +474,4 @@ export default function MerchPage() {
+-                              {(tracked ? HOODIE_SIZES : SIZES).map(sz => {
+-                                const gone = tracked && (selColor && selColor !== "__REQUIRED__" ? leftOf(selColor, sz) <= 0 : sizeLeftAny(sz) <= 0);
++                              {((tracked || logoT) ? HOODIE_SIZES : SIZES).map(sz => {
++                                const chosenV = vsel[p.id] && vsel[p.id] !== "__REQUIRED__" ? vsel[p.id] : undefined;
++                                const gone = (tracked && (selColor && selColor !== "__REQUIRED__" ? leftOf(selColor, sz) <= 0 : sizeLeftAny(sz) <= 0))
++                                  || (logoT && (p.variants && p.variants.length ? (chosenV ? logoLeft(p.id, chosenV, sz) <= 0 : logoSizeLeftAny(p, sz) <= 0) : logoLeft(p.id, undefined, sz) <= 0));
+diff --git a/lib/merch-stock.ts b/lib/merch-stock.ts
+index 1bb68a2..71347cf 100644
+--- a/lib/merch-stock.ts
++++ b/lib/merch-stock.ts
+@@ -20,0 +21,3 @@ export interface StockRow {
++  // Logo rows: stock for one store product (and one of its colors). Rows without productId are blank garments.
++  productId?: string;
++  variant?:   string;                // color key of the product's variant; empty for products without colors
+@@ -61 +64 @@ export async function saveMerchStock(s: MerchStock): Promise<void> {
+-export interface StockLine { color: string; size: string; qty: number }
++export interface StockLine { color: string; size: string; qty: number; label?: string; strict?: boolean }
+@@ -68 +71 @@ function aggregate(lines: StockLine[]): StockLine[] {
+-    const e = m.get(k) || { color: l.color, size: l.size, qty: 0 };
++    const e = m.get(k) || { color: l.color, size: l.size, qty: 0, label: l.label, strict: l.strict };
+@@ -79 +82,2 @@ export function shortfall(stock: MerchStock, lines: StockLine[]): string | null
+-    if (!row) continue;
++    if (!row) { if (l.strict) return `${l.label || "item"} in size ${l.size}`; continue; }
++    if (row.productId) { if ((row.counts[l.size] || 0) < l.qty) return `${l.label || row.label || "item"} in size ${l.size}`; continue; }
+@@ -84,0 +89,22 @@ export function shortfall(stock: MerchStock, lines: StockLine[]): string | null
++/** Stock lines for cart items whose product is tracked by logo. Looked up on the server by product and color,
++ *  never from a row id sent by the browser. A tracked product with no row for the chosen color counts as none left. */
++export function logoStockLines(stock: MerchStock, cart: Array<{ productId?: unknown; variant?: unknown; size?: unknown; qty?: unknown; name?: unknown; color?: unknown }>): StockLine[] {
++  const linked = new Set(stock.rows.filter(r => r.productId).map(r => r.productId));
++  const out: StockLine[] = [];
++  for (const i of cart) {
++    if (typeof i.color === "string" && i.color) continue;
++    const pid = String(i.productId || "");
++    if (!linked.has(pid)) continue;
++    const v = typeof i.variant === "string" ? i.variant : "";
++    const row = stock.rows.find(r => r.productId === pid && (r.variant || "") === v);
++    out.push({
++      color: row ? row.id : `__none__${pid}_${v}`,
++      size: String(i.size || ""),
++      qty: Math.max(0, Math.floor(Number(i.qty) || 0)),
++      label: String(i.name || "item").replace(/[<>]/g, "").slice(0, 80),
++      strict: true,
++    });
++  }
++  return out;
++}
++
+@@ -101,2 +127,2 @@ export function cleanStock(input: unknown): MerchStock | null {
+-  if (!Array.isArray(rows) || rows.length > 60) return null;
+-  const out: StockRow[] = rows.map((r: { id?: unknown; label?: unknown; counts?: unknown }, i: number) => {
++  if (!Array.isArray(rows) || rows.length > 150) return null;
++  const out: StockRow[] = rows.map((r: { id?: unknown; label?: unknown; counts?: unknown; productId?: unknown; variant?: unknown }, i: number) => {
+@@ -108 +134,4 @@ export function cleanStock(input: unknown): MerchStock | null {
+-    return { id: String(r.id || `row${i}`).slice(0, 40), label: String(r.label ?? "").replace(/[<>]/g, "").trim().slice(0, 60), counts };
++    const row: StockRow = { id: String(r.id || `row${i}`).slice(0, 40), label: String(r.label ?? "").replace(/[<>]/g, "").trim().slice(0, 100), counts };
++    const pid = String(r.productId ?? "").replace(/[<>]/g, "").trim().slice(0, 60);
++    if (pid) { row.productId = pid; row.variant = String(r.variant ?? "").replace(/[<>]/g, "").trim().slice(0, 40); }
++    return row;

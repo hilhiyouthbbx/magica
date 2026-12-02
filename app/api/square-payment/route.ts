@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import nodemailer from "nodemailer";
 import { saveContact } from "@/lib/contacts";
-import { getMerchStock, shortfall, takeStock } from "@/lib/merch-stock";
+import { getMerchStock, shortfall, takeStock, logoStockLines } from "@/lib/merch-stock";
 import { validateVoucher, redeemVoucher } from "@/lib/vouchers";
 import { getContent } from "@/lib/content";
 import { saleActive, salePrice } from "@/lib/merch-sale";
@@ -55,12 +55,14 @@ export async function POST(req: NextRequest) {
 
     // ── Server-side voucher validation — a voucher discounts the subtotal and waives the 3% fee ──
     // Hoodies carry a garment color: make sure that color and size are still in stock before charging.
-    const stockLines = (cart as Array<{ color?: unknown; size?: unknown; qty?: unknown }>)
+    let stockLines = (cart as Array<{ color?: unknown; size?: unknown; qty?: unknown }>)
       .filter(i => typeof i.color === "string" && i.color)
       .map(i => ({ color: String(i.color), size: String(i.size || ""), qty: Math.max(0, Math.floor(Number(i.qty) || 0)) }));
-    if (stockLines.length) {
+    {
       try {
-        const short = shortfall(await getMerchStock(), stockLines);
+        const stockNow = await getMerchStock();
+        stockLines = [...stockLines, ...logoStockLines(stockNow, cart)];
+        const short = shortfall(stockNow, stockLines);
         if (short) return NextResponse.json({ success: false, error: `Sorry, the ${short} is not available any more. Please remove it from your cart.` }, { status: 409 });
       } catch { /* if stock can't be read, do not block the order */ }
     }

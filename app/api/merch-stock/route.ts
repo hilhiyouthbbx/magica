@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const s = await getMerchStock();
   return NextResponse.json(
-    { rows: s.rows.map(r => ({ id: r.id, label: r.label, counts: r.counts })) },
+    { rows: s.rows.map(r => ({ id: r.id, label: r.label, counts: r.counts, productId: r.productId, variant: r.variant })) },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

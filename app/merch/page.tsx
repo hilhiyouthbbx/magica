@@ -38,7 +38,7 @@ const CATS  = [
 ];
 
 interface CartItem { productId:string; name:string; price:number; size:string; qty:number; imageUrl:string; color?:string; colorLabel?:string; variant?:string; variantLabel?:string; }
-interface StockRow { id:string; label:string; counts:Record<string,number> }
+interface StockRow { id:string; label:string; counts:Record<string,number>; productId?:string; variant?:string }
 // Hoodies are sold from blank-garment inventory (color + size). Other items are not tracked.
 const HOODIE_SIZES = ["YS","YM","YL","AXS","AS","AM","AL","AXL","A2XL","A3XL"];
 const colorName = (label:string) => label.replace(/\s*hoodies?\s*$/i, "").trim() || label;
@@ -105,8 +105,18 @@ export default function MerchPage() {
   }
   useEffect(() => { loadStock(); }, []);
 
-  const hoodieRows = (stock ?? []).filter(r => /hood/i.test(r.label));
-  const isTracked = (p: MerchProduct) => p.cat === "hoodie" && !(p.variants && p.variants.length) && hoodieRows.length > 0;
+  const hoodieRows = (stock ?? []).filter(r => !r.productId && /hood/i.test(r.label));
+  const logoRows = (stock ?? []).filter(r => r.productId);
+  // A product is tracked by logo once the inventory lists it: only listed colors and sizes with a number can be bought.
+  const isLogoTracked = (pid: string) => logoRows.some(r => r.productId === pid);
+  const logoLeft = (pid: string, variant: string | undefined, size: string) => {
+    const row = logoRows.find(r => r.productId === pid && (r.variant || "") === (variant || ""));
+    const inCart = cart.filter(i => i.productId === pid && (i.variant || "") === (variant || "") && i.size === size).reduce((n, i) => n + i.qty, 0);
+    return Math.max(0, (row?.counts[size] || 0) - inCart);
+  };
+  const logoVariantLeft = (pid: string, variant: string | undefined) => HOODIE_SIZES.reduce((n, sz) => n + logoLeft(pid, variant, sz), 0);
+  const logoSizeLeftAny = (p: MerchProduct, size: string) => (p.variants && p.variants.length ? p.variants.map(v => v.color) : [""]).reduce((n, v) => n + logoLeft(p.id, v, size), 0);
+  const isTracked = (p: MerchProduct) => p.cat === "hoodie" && !(p.variants && p.variants.length) && !isLogoTracked(p.id) && hoodieRows.length > 0;
   // How many of this color + size are still free after what is already in the cart.
   const leftOf = (rowId:string, size:string) => {
     const row = hoodieRows.find(r => r.id === rowId);
@@ -227,6 +237,8 @@ export default function MerchPage() {
     const vchosen = hasVar ? p.variants!.find(v => v.color === vsel[p.id]) : undefined;
     if (hasVar && !vchosen) { setVsel(v => ({ ...v, [p.id]: "__REQUIRED__" })); if (!size) setSizes(s => ({ ...s, [p.id]: "__REQUIRED__" })); return; }
     const variant = vchosen?.color;
+    const logoT = isLogoTracked(p.id);
+    if (logoT && size && size !== "__REQUIRED__" && logoLeft(p.id, variant, size) <= 0) return;
     const color = tracked ? colors[p.id] : undefined;
     if (tracked && (!color || color === "__REQUIRED__")) { setColors(c => ({ ...c, [p.id]: "__REQUIRED__" })); if (!size) setSizes(s => ({ ...s, [p.id]: "__REQUIRED__" })); return; }
     if (!size || size === "__REQUIRED__") { setSizes(s => ({ ...s, [p.id]: "__REQUIRED__" })); return; }
@@ -241,6 +253,7 @@ export default function MerchPage() {
 
   function updateQty(productId:string, size:string, color:string|undefined, delta:number, variant?:string) {
     if (delta > 0 && color && leftOf(color, size) <= 0) return;
+    if (delta > 0 && !color && isLogoTracked(productId) && logoLeft(productId, variant, size) <= 0) return;
     setCart(prev => prev.map(i => i.productId===productId && i.size===size && i.color===color && i.variant===variant ? {...i, qty:i.qty+delta} : i).filter(i=>i.qty>0));
   }
 
@@ -268,7 +281,7 @@ export default function MerchPage() {
         method:"POST", headers:{"Content-Type":"application/json"},
         body: JSON.stringify({
           sourceId, total,
-          cart: cart.map(i => ({ name: (i.colorLabel || i.variantLabel) ? `${i.name} (${i.colorLabel || i.variantLabel})` : i.name, size:i.size, qty:i.qty, price:eff(i.price), productId:i.productId, color:i.color })),
+          cart: cart.map(i => ({ name: (i.colorLabel || i.variantLabel) ? `${i.name} (${i.colorLabel || i.variantLabel})` : i.name, size:i.size, qty:i.qty, price:eff(i.price), productId:i.productId, color:i.color, variant:i.variant })),
           contact: { name, email, phone, notes, athlete, team },
           voucherCode: appliedVoucher?.code ?? null,
         }),
@@ -382,11 +395,13 @@ export default function MerchPage() {
                     const tracked = isTracked(p);
                     const selColor = tracked ? colors[p.id] : undefined;
                     const colorReq = selColor === "__REQUIRED__";
-                    const allGone = tracked && hoodieRows.every(r => colorLeft(r.id) <= 0);
+                    const logoT = isLogoTracked(p.id);
+                    const allGone = (tracked && hoodieRows.every(r => colorLeft(r.id) <= 0)) || (logoT && (p.variants && p.variants.length ? p.variants.map(v => v.color) : [""]).every(v => logoVariantLeft(p.id, v) <= 0));
                     const hasVar = !!(p.variants && p.variants.length);
                     const selVar = hasVar ? p.variants!.find(v => v.color === vsel[p.id]) : undefined;
                     const varReq = vsel[p.id] === "__REQUIRED__";
-                    const comboGone = tracked && !!selColor && !colorReq && !!sel && sel !== "__REQUIRED__" && leftOf(selColor, sel) <= 0;
+                    const chosenVar = vsel[p.id] && vsel[p.id] !== "__REQUIRED__" ? vsel[p.id] : undefined;
+                    const comboGone = (tracked && !!selColor && !colorReq && !!sel && sel !== "__REQUIRED__" && leftOf(selColor, sel) <= 0) || (logoT && !!sel && sel !== "__REQUIRED__" && (!hasVar || !!chosenVar) && logoLeft(p.id, chosenVar, sel) <= 0);
                     return (
                       <motion.div key={p.id} layout
                         initial={{opacity:0,scale:0.95}} animate={{opacity:1,scale:1}} exit={{opacity:0,scale:0.95}}
@@ -413,12 +428,17 @@ export default function MerchPage() {
                                 {varReq ? "\u26A0 Please select a color" : "Color"}
                               </div>
                               <div className="flex flex-wrap gap-1">
-                                {p.variants!.map(v => (
-                                  <button key={v.color} title={v.label} onClick={() => setVsel(x => ({ ...x, [p.id]: v.color }))}
-                                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition-all ${
-                                      vsel[p.id] === v.color ? "bg-blue-600 border-blue-500 text-white" : "border-white/20 text-gray-400 hover:border-blue-400 hover:text-white"
-                                    }`}>{v.label}</button>
-                                ))}
+                                {p.variants!.map(v => {
+                                  const vgone = logoT && logoVariantLeft(p.id, v.color) <= 0;
+                                  return (
+                                    <button key={v.color} disabled={vgone} title={vgone ? "Not available" : v.label}
+                                      onClick={() => { setVsel(x => ({ ...x, [p.id]: v.color })); if (logoT && sel && sel !== "__REQUIRED__" && logoLeft(p.id, v.color, sel) <= 0) setSizes(s => { const n = {...s}; delete n[p.id]; return n; }); }}
+                                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition-all ${
+                                        vgone ? "border-white/10 text-gray-600 line-through cursor-not-allowed"
+                                          : vsel[p.id] === v.color ? "bg-blue-600 border-blue-500 text-white" : "border-white/20 text-gray-400 hover:border-blue-400 hover:text-white"
+                                      }`}>{v.label}{vgone ? " (not available)" : ""}</button>
+                                  );
+                                })}
                               </div>
                             </div>
                           )}
@@ -451,8 +471,10 @@ export default function MerchPage() {
                               {req ? "⚠ Please select a size" : "Size"}
                             </div>
                             <div className="flex flex-wrap gap-1">
-                              {(tracked ? HOODIE_SIZES : SIZES).map(sz => {
-                                const gone = tracked && (selColor && selColor !== "__REQUIRED__" ? leftOf(selColor, sz) <= 0 : sizeLeftAny(sz) <= 0);
+                              {((tracked || logoT) ? HOODIE_SIZES : SIZES).map(sz => {
+                                const chosenV = vsel[p.id] && vsel[p.id] !== "__REQUIRED__" ? vsel[p.id] : undefined;
+                                const gone = (tracked && (selColor && selColor !== "__REQUIRED__" ? leftOf(selColor, sz) <= 0 : sizeLeftAny(sz) <= 0))
+                                  || (logoT && (p.variants && p.variants.length ? (chosenV ? logoLeft(p.id, chosenV, sz) <= 0 : logoSizeLeftAny(p, sz) <= 0) : logoLeft(p.id, undefined, sz) <= 0));
                                 return (
                                   <button key={sz} disabled={gone} title={gone ? "Not available" : sz} onClick={() => setSizes(s => ({...s,[p.id]:sz}))}
                                     className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold border transition-all ${

@@ -21,9 +21,10 @@ async function sendTicketEmails(c: Contact): Promise<boolean> {
   const athlete = athleteOf(c), grade = c.grade || "";
   const paid = /^Paid/.test(c.paymentStatus || "");
   const m = methodOf(c);
-  const buyerNote = paid
-    ? `Thank you! Your $${total.toFixed(2)} ${m} payment was received.${athlete ? "" : " Please reply to this email and tell us which athlete you are supporting."}`
-    : `Your tickets are saved and count once your $${total.toFixed(2)} ${m} payment arrives.`;
+  const askAthlete = " If you are getting this email without an athlete you are supporting, please reply to this email with the athlete's name and grade.";
+  const buyerNote = (paid
+    ? `Thank you! Your $${total.toFixed(2)} ${m} payment was received.`
+    : `Your tickets are saved and count once your $${total.toFixed(2)} ${m} payment arrives.`) + (athlete ? "" : askAthlete);
   const adminNote = `Ticket email sent by hand to ${c.email}.`;
   try {
     await Promise.all([

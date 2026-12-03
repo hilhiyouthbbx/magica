@@ -65,7 +65,7 @@ export function ticketEmailHtml(opts: {
               </tr>
               <tr>
                 <td style="padding:4px 0;font-size:13px;color:#6b7280;">Supporting</td>
-                <td style="padding:4px 0;font-size:13px;color:#111;text-align:right;font-weight:600;">${escapeHtml(athleteFirstName) || "Reply to tell us who"}${athleteGrade ? ` (${escapeHtml(athleteGrade)})` : ""}</td>
+                <td style="padding:4px 0;font-size:13px;color:#111;text-align:right;font-weight:600;">${escapeHtml(athleteFirstName) || "Not listed - please reply"}${athleteGrade ? ` (${escapeHtml(athleteGrade)})` : ""}</td>
               </tr>
               <tr>
                 <td style="padding:4px 0;font-size:13px;color:#6b7280;">Total</td>

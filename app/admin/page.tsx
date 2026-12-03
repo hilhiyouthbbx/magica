@@ -628,6 +628,7 @@ function FilmRoomTab({ adminKey }: { adminKey: string }) {
 import { CampTab } from "./camp-tab";
 import { TourneyTab } from "./tourney-tab";
 import { RaffleSwitch } from "./raffle-switch";
+import { RaffleAddEntry } from "./raffle-add-entry";
 import { ExportSourcesModal } from "./export-sources-modal";
 import { TryoutCheckin } from "./tryout-checkin";
 import { RosterEditor } from "./roster-editor";
@@ -1476,6 +1477,7 @@ function PagesTab({ adminKey }: { adminKey: string }) {
       {/* Raffle on/off */}
       <Section openId={section} setOpenId={setSection} id="raffle" title="🎟️ Fundraiser Raffle">
         <RaffleSwitch adminKey={adminKey} />
+        <div className="mt-4"><RaffleAddEntry adminKey={adminKey} /></div>
       </Section>
 
       {/* ── Tryout Page ──────────────────────────────────────────────────── */}

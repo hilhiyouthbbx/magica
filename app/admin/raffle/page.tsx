@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { RaffleSwitch } from "../raffle-switch";
+import { RaffleAddEntry } from "../raffle-add-entry";
 
 export const dynamic = "force-dynamic";
 
@@ -25,12 +26,13 @@ export default function RaffleAdminPage() {
 
   return (
     <main className="min-h-screen bg-[#080D1A] flex items-center justify-center px-4">
-      <div className="w-full max-w-lg glass rounded-3xl border border-white/10 p-8">
+      <div className="w-full max-w-2xl glass rounded-3xl border border-white/10 p-8">
         <h1 className="text-2xl font-black text-white mb-1">🎟️ Raffle On / Off</h1>
         <p className="text-gray-400 text-sm mb-6">Open or close raffle ticket sales on the website.</p>
         {key ? (
           <div className="space-y-4">
             <RaffleSwitch adminKey={key} />
+            <RaffleAddEntry adminKey={key} />
             <a href="/raffle" target="_blank" className="block text-center text-blue-400 hover:text-blue-300 text-sm font-semibold">View the raffle page ↗</a>
             <a href="/admin" className="block text-center text-gray-500 hover:text-gray-300 text-sm">← Back to Admin</a>
           </div>

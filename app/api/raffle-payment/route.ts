@@ -14,9 +14,9 @@ function escapeHtml(s: string): string {
 
 function ticketEmailHtml(opts: {
   buyerName: string; athleteFirstName: string; athleteGrade: string;
-  ticketNumbers: string[]; total: number; isAdminCopy: boolean;
+  ticketNumbers: string[]; total: number; isAdminCopy: boolean; payNote?: string;
 }): string {
-  const { buyerName, athleteFirstName, athleteGrade, ticketNumbers, total, isAdminCopy } = opts;
+  const { buyerName, athleteFirstName, athleteGrade, ticketNumbers, total, isAdminCopy, payNote } = opts;
   const ticketRows = ticketNumbers.map(n => `
     <tr>
       <td style="padding:12px 16px;border-bottom:1px solid #e5e7eb;font-family:monospace;font-size:16px;font-weight:800;color:#111;letter-spacing:1px;">${escapeHtml(n)}</td>
@@ -54,6 +54,7 @@ function ticketEmailHtml(opts: {
               }
             </p>
 
+            ${payNote ? `<p style="margin:0 0 20px;padding:12px 16px;font-size:14px;line-height:1.5;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;">${escapeHtml(payNote)}</p>` : ""}
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;margin-bottom:20px;">
               <thead>
                 <tr style="background:#f1f5f9;">
@@ -174,8 +175,11 @@ export async function POST(req: NextRequest) {
       notes: `Raffle tickets: ${ticketNumbers.join(", ")} | Qty: ${qty} | Supporting: ${athleteFirstName} (${athleteGrade}) | Payment: ${paymentStatus} (${paymentId})`,
     } as any);
 
-    const buyerHtml = ticketEmailHtml({ buyerName, athleteFirstName, athleteGrade, ticketNumbers, total, isAdminCopy: false });
-    const adminHtml = ticketEmailHtml({ buyerName, athleteFirstName, athleteGrade, ticketNumbers, total, isAdminCopy: true });
+    const methodName = paymentMethod === "paypal" ? "PayPal" : "Venmo";
+    const buyerNote = total > 0 ? `Your tickets are saved and count once your $${total.toFixed(2)} ${methodName} payment arrives. If you haven't paid yet, please do so now.` : undefined;
+    const adminNote = total > 0 ? `Payment of $${total.toFixed(2)} via ${methodName} is NOT confirmed yet. Check ${methodName} for it, then mark it paid.` : undefined;
+    const buyerHtml = ticketEmailHtml({ buyerName, athleteFirstName, athleteGrade, ticketNumbers, total, isAdminCopy: false, payNote: buyerNote });
+    const adminHtml = ticketEmailHtml({ buyerName, athleteFirstName, athleteGrade, ticketNumbers, total, isAdminCopy: true, payNote: adminNote });
 
     await Promise.all([
       sendEmail(email, `Your Hilhi Raffle Ticket${ticketNumbers.length > 1 ? "s" : ""} — ${ticketNumbers[0]}`, buyerHtml),

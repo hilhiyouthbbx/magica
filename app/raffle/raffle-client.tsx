@@ -62,6 +62,8 @@ export function RaffleClient() {
   const [payError,    setPayError]   = useState("");
   const [loading,     setLoading]    = useState(false);
   const [ticketNumbers, setTicketNumbers] = useState<string[]>([]);
+  const [owed, setOwed] = useState(0);
+  const [owedMethod, setOwedMethod] = useState<"paypal" | "venmo">("paypal");
   const [appliedVoucher, setAppliedVoucher] = useState<AppliedVoucher | null>(null);
 
   const total = TICKET_PRICE * qty;
@@ -83,7 +85,7 @@ export function RaffleClient() {
         }),
       });
       const data = await res.json();
-      if (data.success) { setTicketNumbers(data.ticketNumbers || []); setStep("done"); }
+      if (data.success) { setTicketNumbers(data.ticketNumbers || []); setOwed(chargeTotal); setOwedMethod(paymentMethod); setStep("done"); }
       else setPayError(data.error || "Something went wrong. Please try again.");
     } catch {
       setPayError("Network error. Please try again.");
@@ -104,6 +106,24 @@ export function RaffleClient() {
             Thanks for supporting <strong className="text-white">{athleteFirstName || "Hilhi Youth Basketball"}</strong>.
             A confirmation with your ticket number{ticketNumbers.length > 1 ? "s" : ""} was sent to <span className="text-blue-400">{email}</span>.
           </p>
+          {owed > 0 && (
+            <div className="bg-amber-500/10 border border-amber-400/40 rounded-xl p-4 mb-6 text-left space-y-3">
+              <p className="text-amber-200 text-sm font-semibold">One more step: your tickets are saved, and they count once your ${owed.toFixed(2)} payment arrives.</p>
+              {owedMethod === "paypal" ? (
+                <a href={PAYPAL_LINK} target="_blank" rel="noopener noreferrer"
+                  className="block w-full text-center py-3 bg-[#ffc439] hover:brightness-95 text-[#003087] font-black rounded-xl transition-all">
+                  Pay ${owed.toFixed(2)} with PayPal &#8599;
+                </a>
+              ) : (
+                <div className="text-center">
+                  <p className="text-gray-300 text-sm">Send <strong className="text-white">${owed.toFixed(2)}</strong> via Venmo to</p>
+                  <p className="text-2xl font-black text-[#3D95CE]">{VENMO_HANDLE}</p>
+                  <p className="text-gray-400 text-xs mt-1">Please put &quot;Raffle&quot; and {athleteFirstName || "the athlete"}&apos;s name in the note.</p>
+                </div>
+              )}
+              <p className="text-gray-400 text-xs">You can close this page after you pay. Your ticket numbers are also in your email.</p>
+            </div>
+          )}
           <div className="bg-white/5 border border-white/10 rounded-xl px-4 py-4 mb-6 space-y-2">
             <div className="text-xs text-gray-500 mb-1">Your Ticket Number{ticketNumbers.length > 1 ? "s" : ""}</div>
             {ticketNumbers.map(n => (
@@ -280,37 +300,11 @@ export function RaffleClient() {
                     </div>
                   )}
 
-                  {chargeTotal > 0 && paymentMethod === "paypal" && (
-                    <div className="space-y-3">
-                      <div className="bg-blue-600/10 border border-blue-500/20 rounded-xl p-4 space-y-3">
-                        <p className="text-gray-300 text-sm">
-                          Click below to pay <strong className="text-white">${chargeTotal.toFixed(2)}</strong> via PayPal, then come back here and check the box to finish.
-                        </p>
-                        <a href={PAYPAL_LINK} target="_blank" rel="noopener noreferrer"
-                          className="block w-full text-center py-3 bg-[#ffc439] hover:brightness-95 text-[#003087] font-black rounded-xl transition-all">
-                          Pay with PayPal ↗
-                        </a>
-                      </div>
-                      <label className="flex items-start gap-2.5 cursor-pointer">
-                        <input type="checkbox" checked={altPaymentConfirmed} onChange={e => setAltPaymentConfirmed(e.target.checked)}
-                          className="w-4 h-4 mt-0.5 rounded accent-blue-600" />
-                        <span className="text-gray-300 text-sm">I&apos;ve sent <strong className="text-white">${chargeTotal.toFixed(2)}</strong> via PayPal.</span>
-                      </label>
-                    </div>
-                  )}
-
-                  {chargeTotal > 0 && paymentMethod === "venmo" && (
-                    <div className="space-y-3">
-                      <div className="bg-[#3D95CE]/10 border border-[#3D95CE]/30 rounded-xl p-4 space-y-2">
-                        <p className="text-gray-300 text-sm">Send <strong className="text-white">${chargeTotal.toFixed(2)}</strong> via Venmo to:</p>
-                        <p className="text-2xl font-black text-[#3D95CE]">{VENMO_HANDLE}</p>
-                        <p className="text-gray-500 text-xs">Please include &quot;Raffle&quot; and the athlete&apos;s name in the payment note.</p>
-                      </div>
-                      <label className="flex items-start gap-2.5 cursor-pointer">
-                        <input type="checkbox" checked={altPaymentConfirmed} onChange={e => setAltPaymentConfirmed(e.target.checked)}
-                          className="w-4 h-4 mt-0.5 rounded accent-blue-600" />
-                        <span className="text-gray-300 text-sm">I&apos;ve sent <strong className="text-white">${chargeTotal.toFixed(2)}</strong> via Venmo to {VENMO_HANDLE}.</span>
-                      </label>
+                  {chargeTotal > 0 && (
+                    <div className="bg-blue-600/10 border border-blue-500/20 rounded-xl p-4">
+                      <p className="text-gray-300 text-sm">
+                        Press <strong className="text-white">Reserve My Ticket{qty > 1 ? "s" : ""}</strong> to save your tickets with the athlete&apos;s name. The next screen has the <strong className="text-white">{paymentMethod === "paypal" ? "PayPal" : "Venmo"}</strong> payment step for <strong className="text-white">${chargeTotal.toFixed(2)}</strong>.
+                      </p>
                     </div>
                   )}
 
@@ -321,13 +315,13 @@ export function RaffleClient() {
                     </div>
                   )}
 
-                  <button type="submit" disabled={loading || (chargeTotal > 0 && !altPaymentConfirmed)}
+                  <button type="submit" disabled={loading}
                     className="w-full py-4 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold rounded-2xl transition-all flex items-center justify-center gap-2 text-lg">
                     {loading
                       ? <><Loader2 className="w-5 h-5 animate-spin" /> Processing…</>
                       : chargeTotal === 0
                         ? <><CheckCircle className="w-5 h-5" /> Complete Free Registration</>
-                        : <><Ticket className="w-5 h-5" /> Get My Ticket{qty > 1 ? "s" : ""}</>
+                        : <><Ticket className="w-5 h-5" /> Reserve My Ticket{qty > 1 ? "s" : ""}</>
                     }
                   </button>
 

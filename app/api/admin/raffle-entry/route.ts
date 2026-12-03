@@ -21,7 +21,7 @@ async function sendTicketEmails(c: Contact): Promise<boolean> {
   const athlete = athleteOf(c), grade = c.grade || "";
   const paid = /^Paid/.test(c.paymentStatus || "");
   const m = methodOf(c);
-  const askAthlete = " If you are getting this email without an athlete you are supporting, please reply to this email with the athlete's name and grade.";
+  const askAthlete = " If you are receiving this email and do not see the athlete you are supporting listed, please reply to this email with the athlete's full name and current grade level so we can update our records. Thank you for your patience, and I apologize for any inconvenience.";
   const buyerNote = (paid
     ? `Thank you! Your $${total.toFixed(2)} ${m} payment was received.`
     : `Your tickets are saved and count once your $${total.toFixed(2)} ${m} payment arrives.`) + (athlete ? "" : askAthlete);
@@ -58,6 +58,7 @@ export async function POST(req: NextRequest) {
     let cur = c;
     if (b.action === "update") {
       const athlete = clean(b.athleteFirstName, 60), grade = clean(b.athleteGrade, 20);
+      if (athlete && !grade) return NextResponse.json({ error: "Choose the athlete's grade." }, { status: 400 });
       const label = athlete ? `${athlete}${grade ? ` (${grade})` : ""}` : "";
       const supporting = label || "athlete not given yet";
       const notes = /Supporting: [^|]*/.test(c.notes || "") ? (c.notes || "").replace(/Supporting: [^|]*/, `Supporting: ${supporting} `) : `${c.notes || ""} | Supporting: ${supporting}`;
@@ -66,6 +67,7 @@ export async function POST(req: NextRequest) {
     }
     if (b.action === "send") {
       if (!cur.email.includes("@")) return NextResponse.json({ error: "This entry has no valid email." }, { status: 400 });
+      if (athleteOf(cur) && !(cur.grade || "").trim()) return NextResponse.json({ error: "Choose the athlete's grade before sending." }, { status: 400 });
       const ok = await sendTicketEmails(cur);
       if (!ok) return NextResponse.json({ error: "The email could not be sent. Please try again." }, { status: 502 });
     }

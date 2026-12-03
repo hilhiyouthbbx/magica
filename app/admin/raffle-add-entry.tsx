@@ -82,6 +82,7 @@ function EntryRow({ e, url, onDone }: { e: Entry; url: string; onDone: () => voi
   const [busy, setBusy] = useState("");
   const [note, setNote] = useState<{ t: string; bad?: boolean } | null>(null);
   const dirty = athlete.trim() !== e.athlete || grade !== e.grade;
+  const needGrade = athlete.trim() !== "" && grade === "";
   async function call(action: "update" | "send") {
     setBusy(action); setNote(null);
     try {
@@ -103,9 +104,10 @@ function EntryRow({ e, url, onDone }: { e: Entry; url: string; onDone: () => voi
         <select className={`${box} bg-gray-800`} value={grade} onChange={ev => setGrade(ev.target.value)} aria-label={`Grade for ${e.name}`}>
           {GRADES.map(g => <option key={g} value={g}>{g || "Grade"}</option>)}
         </select>
-        <button type="button" disabled={!!busy || !dirty} onClick={() => call("update")} className="px-3 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-40 text-white text-sm font-bold">{busy === "update" ? "..." : "Save"}</button>
-        <button type="button" disabled={!!busy || dirty} onClick={() => call("send")} title={dirty ? "Press Save first" : ""} className="px-3 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white text-sm font-bold">{busy === "send" ? "Sending..." : e.emailed ? "Send again" : "Send email"}</button>
+        <button type="button" disabled={!!busy || !dirty || needGrade} title={needGrade ? "Choose a grade first" : ""} onClick={() => call("update")} className="px-3 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-40 text-white text-sm font-bold">{busy === "update" ? "..." : "Save"}</button>
+        <button type="button" disabled={!!busy || dirty || needGrade} onClick={() => call("send")} title={needGrade ? "Choose a grade first" : dirty ? "Press Save first" : ""} className="px-3 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white text-sm font-bold">{busy === "send" ? "Sending..." : e.emailed ? "Send again" : "Send email"}</button>
       </div>
+      {needGrade && <p className="text-amber-300 text-xs">Choose the athlete&apos;s grade before you can save or send.</p>}
       {note && <p className={`text-xs ${note.bad ? "text-red-400" : "text-emerald-400"}`}>{note.t}</p>}
     </div>
   );

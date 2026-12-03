@@ -1,0 +1,376 @@
+diff --git a/app/admin/page.tsx b/app/admin/page.tsx
+index ff3f351..7815fae 100644
+--- a/app/admin/page.tsx
++++ b/app/admin/page.tsx
+@@ -630,0 +631 @@ import { RaffleSwitch } from "./raffle-switch";
++import { RaffleAddEntry } from "./raffle-add-entry";
+@@ -1478,0 +1480 @@ function PagesTab({ adminKey }: { adminKey: string }) {
++        <div className="mt-4"><RaffleAddEntry adminKey={adminKey} /></div>
+diff --git a/app/admin/raffle-add-entry.tsx b/app/admin/raffle-add-entry.tsx
+new file mode 100644
+index 0000000..39cad7f
+--- /dev/null
++++ b/app/admin/raffle-add-entry.tsx
+@@ -0,0 +1,56 @@
++"use client";
++
++import { useState } from "react";
++
++const GRADES = ["", "4th Grade", "5th Grade", "6th Grade", "7th Grade", "8th Grade", "9th Grade", "10th Grade", "11th Grade", "12th Grade", "N/A"];
++const box = "w-full px-3 py-2.5 rounded-xl bg-white/5 border border-white/15 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500";
++
++// Admin: someone paid $20 per ticket on PayPal or Venmo but never finished the raffle form. Enter what the
++// PayPal receipt shows and the site creates their ticket numbers and emails them.
++export function RaffleAddEntry({ adminKey }: { adminKey: string }) {
++  const [f, setF] = useState({ buyerName: "", email: "", amount: "20", athleteFirstName: "", athleteGrade: "", transactionId: "", method: "PayPal" });
++  const [busy, setBusy] = useState(false);
++  const [msg, setMsg] = useState<{ t: string; bad?: boolean } | null>(null);
++  const set = (k: keyof typeof f) => (v: string) => setF(p => ({ ...p, [k]: v }));
++  const tickets = Math.floor((Number(f.amount) || 0) / 20);
++
++  async function submit(e: React.FormEvent) {
++    e.preventDefault(); setBusy(true); setMsg(null);
++    try {
++      const r = await fetch(`/api/admin/raffle-entry?key=${encodeURIComponent(adminKey)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(f) });
++      const d = await r.json();
++      if (d.ok) {
++        setMsg({ t: `Done. ${d.qty} ticket${d.qty > 1 ? "s" : ""}: ${d.ticketNumbers.join(", ")}.${d.emailed ? " Emailed to the buyer." : " The email could not be sent - tell the buyer their numbers."}` });
++        setF(p => ({ ...p, buyerName: "", email: "", amount: "20", athleteFirstName: "", athleteGrade: "", transactionId: "" }));
++      } else setMsg({ t: d.error || "Could not save.", bad: true });
++    } catch { setMsg({ t: "Network error. Please try again.", bad: true }); }
++    setBusy(false);
++  }
++
++  return (
++    <form onSubmit={submit} className="rounded-2xl border border-white/10 p-4 space-y-3">
++      <div>
++        <div className="text-white font-bold text-sm">Add a payment that has no registration</div>
++        <p className="text-gray-400 text-xs">Copy these from the PayPal (or Venmo) receipt. Every $20 is one raffle ticket. The buyer gets their ticket numbers by email.</p>
++      </div>
++      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
++        <input className={box} placeholder="Buyer name (from PayPal)" value={f.buyerName} onChange={e => set("buyerName")(e.target.value)} required aria-label="Buyer name" />
++        <input className={box} type="email" placeholder="Buyer email (from PayPal)" value={f.email} onChange={e => set("email")(e.target.value)} required aria-label="Buyer email" />
++        <div>
++          <input className={box} type="number" min="20" step="20" placeholder="Amount paid" value={f.amount} onChange={e => set("amount")(e.target.value)} required aria-label="Amount paid in dollars" />
++          <p className="text-gray-500 text-[11px] mt-1">{tickets} ticket{tickets === 1 ? "" : "s"}</p>
++        </div>
++        <select className={`${box} bg-gray-800`} value={f.method} onChange={e => set("method")(e.target.value)} aria-label="Paid with">
++          <option>PayPal</option><option>Venmo</option>
++        </select>
++        <input className={box} placeholder="Athlete first name (if you know it)" value={f.athleteFirstName} onChange={e => set("athleteFirstName")(e.target.value)} aria-label="Athlete first name" />
++        <select className={`${box} bg-gray-800`} value={f.athleteGrade} onChange={e => set("athleteGrade")(e.target.value)} aria-label="Athlete grade">
++          {GRADES.map(g => <option key={g} value={g}>{g || "Grade (if you know it)"}</option>)}
++        </select>
++        <input className={`${box} sm:col-span-2`} placeholder="PayPal transaction ID (stops the same payment being entered twice)" value={f.transactionId} onChange={e => set("transactionId")(e.target.value)} aria-label="Transaction ID" />
++      </div>
++      <button disabled={busy} className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-sm font-bold">{busy ? "Saving..." : "Create tickets and email the buyer"}</button>
++      {msg && <p className={`text-sm ${msg.bad ? "text-red-400" : "text-emerald-400"}`}>{msg.t}</p>}
++    </form>
++  );
++}
+diff --git a/app/admin/raffle/page.tsx b/app/admin/raffle/page.tsx
+index 7a44e0a..6107793 100644
+--- a/app/admin/raffle/page.tsx
++++ b/app/admin/raffle/page.tsx
+@@ -3,0 +4 @@ import { RaffleSwitch } from "../raffle-switch";
++import { RaffleAddEntry } from "../raffle-add-entry";
+@@ -28 +29 @@ export default function RaffleAdminPage() {
+-      <div className="w-full max-w-lg glass rounded-3xl border border-white/10 p-8">
++      <div className="w-full max-w-2xl glass rounded-3xl border border-white/10 p-8">
+@@ -33,0 +35 @@ export default function RaffleAdminPage() {
++            <RaffleAddEntry adminKey={key} />
+diff --git a/app/api/admin/raffle-entry/route.ts b/app/api/admin/raffle-entry/route.ts
+new file mode 100644
+index 0000000..58707b0
+--- /dev/null
++++ b/app/api/admin/raffle-entry/route.ts
+@@ -0,0 +1,52 @@
++import { NextRequest, NextResponse } from "next/server";
++import { getContacts, saveContact } from "@/lib/contacts";
++import { reserveTicketNumbers } from "@/lib/raffle";
++import { ticketEmailHtml, sendEmail, ADMIN_COPY_EMAIL } from "@/lib/raffle-email";
++
++export const dynamic = "force-dynamic";
++
++const TICKET_PRICE = 20;
++const isAdmin = (r: NextRequest) => r.nextUrl.searchParams.get("key") === (process.env.ADMIN_PASSWORD ?? "hilhi-admin");
++const clean = (v: unknown, n = 120) => String(v ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, n);
++
++// Admin: turn a PayPal / Venmo payment that arrived without a raffle registration into real tickets.
++// Tickets = amount paid / $20. Sends the ticket numbers to the buyer and a copy to the club inbox.
++export async function POST(req: NextRequest) {
++  if (!isAdmin(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
++  const b = await req.json().catch(() => ({}));
++  const buyerName = clean(b.buyerName), email = clean(b.email).toLowerCase(), phone = clean(b.phone, 40);
++  const athlete = clean(b.athleteFirstName, 60), grade = clean(b.athleteGrade, 20);
++  const txn = clean(b.transactionId, 40).toUpperCase();
++  const method = b.method === "Venmo" ? "Venmo" : "PayPal";
++  const amount = Number(b.amount);
++  if (!buyerName || !email.includes("@")) return NextResponse.json({ error: "Name and a valid email are required." }, { status: 400 });
++  if (!Number.isFinite(amount) || amount < TICKET_PRICE) return NextResponse.json({ error: "Amount must be at least $20." }, { status: 400 });
++  const qty = Math.min(50, Math.floor(amount / TICKET_PRICE));
++  const total = qty * TICKET_PRICE;
++
++  // The same PayPal transaction cannot be turned into tickets twice.
++  if (txn) {
++    const dup = (await getContacts()).find(c => (c.notes || "").toUpperCase().includes(`TXN ${txn}`));
++    if (dup) return NextResponse.json({ error: `That transaction was already entered for ${dup.name}.` }, { status: 409 });
++  }
++
++  const ticketNumbers = await reserveTicketNumbers(qty);
++  const supporting = athlete ? `${athlete}${grade ? ` (${grade})` : ""}` : "athlete not given yet";
++  await saveContact({
++    name: buyerName, email, phone, source: "raffle",
++    camperName: athlete ? `${athlete}${grade ? ` (${grade})` : ""}` : "", grade,
++    amountPaid: total.toFixed(2), paymentStatus: `Paid - ${method}`,
++    notes: `Raffle tickets: ${ticketNumbers.join(", ")} | Qty: ${qty} | Supporting: ${supporting} | Payment: Paid - ${method}${txn ? ` (TXN ${txn})` : ""} | Added by admin from a ${method} payment`,
++  } as never);
++
++  const buyerNote = `Thank you! Your $${total.toFixed(2)} ${method} payment was received.${athlete ? "" : " Please reply to this email and tell us which athlete you are supporting."}`;
++  const adminNote = `Added by hand from a ${method} payment. ${athlete ? "" : "Athlete not known yet - ask the buyer."}`;
++  let emailed = true;
++  try {
++    await Promise.all([
++      sendEmail(email, `Your Hilhi Raffle Ticket${qty > 1 ? "s" : ""} - ${ticketNumbers[0]}`, ticketEmailHtml({ buyerName, athleteFirstName: athlete, athleteGrade: grade, ticketNumbers, total, isAdminCopy: false, payNote: buyerNote })),
++      sendEmail(ADMIN_COPY_EMAIL, `Raffle entry added - ${buyerName} ($${total.toFixed(2)})`, ticketEmailHtml({ buyerName, athleteFirstName: athlete, athleteGrade: grade, ticketNumbers, total, isAdminCopy: true, payNote: adminNote })),
++    ]);
++  } catch { emailed = false; }
++  return NextResponse.json({ ok: true, ticketNumbers, qty, total, emailed });
++}
+diff --git a/app/api/raffle-payment/route.ts b/app/api/raffle-payment/route.ts
+index b3e79da..122d0c3 100644
+--- a/app/api/raffle-payment/route.ts
++++ b/app/api/raffle-payment/route.ts
+@@ -2 +2 @@ import { NextRequest, NextResponse } from "next/server";
+-import nodemailer from "nodemailer";
++import { ticketEmailHtml, sendEmail, ADMIN_COPY_EMAIL } from "@/lib/raffle-email";
+@@ -9,110 +8,0 @@ const TICKET_PRICE = 20;
+-const ADMIN_COPY_EMAIL = "info@hilhiyouthbbx.com";
+-
+-function escapeHtml(s: string): string {
+-  return (s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+-}
+-
+-function ticketEmailHtml(opts: {
+-  buyerName: string; athleteFirstName: string; athleteGrade: string;
+-  ticketNumbers: string[]; total: number; isAdminCopy: boolean; payNote?: string;
+-}): string {
+-  const { buyerName, athleteFirstName, athleteGrade, ticketNumbers, total, isAdminCopy, payNote } = opts;
+-  const ticketRows = ticketNumbers.map(n => `
+-    <tr>
+-      <td style="padding:12px 16px;border-bottom:1px solid #e5e7eb;font-family:monospace;font-size:16px;font-weight:800;color:#111;letter-spacing:1px;">${escapeHtml(n)}</td>
+-    </tr>`).join("");
+-
+-  return `
+-<!DOCTYPE html><html><head><meta charset="UTF-8"/>
+-<meta name="color-scheme" content="light"/><meta name="supported-color-schemes" content="light"/></head>
+-<body style="margin:0;padding:0;background:#f9fafb;font-family:system-ui,sans-serif;">
+-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f9fafb;">
+-    <tr><td align="center">
+-      <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:12px;overflow:hidden;">
+-        <tr>
+-          <td bgcolor="#1e3a8a" style="background-color:#1e3a8a;padding:24px 32px;">
+-            <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+-              <td style="padding-right:16px;vertical-align:middle;">
+-                <img src="https://www.hilhiyouthbbx.com/spartan-head-white.png" alt="Hilhi Spartans" width="48" height="50" style="display:block;border:0;" />
+-              </td>
+-              <td style="vertical-align:middle;padding-right:16px;">
+-                <span style="display:inline-block;color:#ffffff !important;font-size:22px;font-weight:800;line-height:1.2;font-family:system-ui,sans-serif;">Hilhi Youth Basketball</span>
+-              </td>
+-              <td style="vertical-align:middle;">
+-                <img src="https://g.tlcdn.com/view/2940a42489fa49268a178999d040f6c1.png" alt="Kem Hoops Sports Academy" width="56" style="display:block;border:0;" />
+-              </td>
+-            </tr></table>
+-          </td>
+-        </tr>
+-        <tr>
+-          <td style="padding:28px 32px;">
+-            <h1 style="margin:0 0 6px;font-size:22px;font-weight:800;color:#111;">🎟️ ${isAdminCopy ? "New Raffle Ticket Purchase" : "You're In the Raffle!"}</h1>
+-            <p style="margin:0 0 20px;font-size:15px;line-height:1.6;color:#374151;">
+-              ${isAdminCopy
+-                ? `<strong>${escapeHtml(buyerName)}</strong> bought <strong>${ticketNumbers.length}</strong> ticket${ticketNumbers.length > 1 ? "s" : ""} supporting <strong>${escapeHtml(athleteFirstName)}</strong> (${escapeHtml(athleteGrade)}) — total <strong>$${total.toFixed(2)}</strong>.`
+-                : `Thanks for supporting <strong>${escapeHtml(athleteFirstName) || "Hilhi Youth Basketball"}</strong>! Here ${ticketNumbers.length > 1 ? "are your ticket numbers" : "is your ticket number"} for the Hilhi Youth Basketball Fundraiser Raffle.`
+-              }
+-            </p>
+-
+-            ${payNote ? `<p style="margin:0 0 20px;padding:12px 16px;font-size:14px;line-height:1.5;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;">${escapeHtml(payNote)}</p>` : ""}
+-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;margin-bottom:20px;">
+-              <thead>
+-                <tr style="background:#f1f5f9;">
+-                  <th style="padding:10px 16px;text-align:left;font-size:12px;font-weight:700;color:#6b7280;text-transform:uppercase;">Ticket Number${ticketNumbers.length > 1 ? "s" : ""}</th>
+-                </tr>
+-              </thead>
+-              <tbody>${ticketRows}</tbody>
+-            </table>
+-
+-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:20px;">
+-              <tr>
+-                <td style="padding:4px 0;font-size:13px;color:#6b7280;">Purchased by</td>
+-                <td style="padding:4px 0;font-size:13px;color:#111;text-align:right;font-weight:600;">${escapeHtml(buyerName)}</td>
+-              </tr>
+-              <tr>
+-                <td style="padding:4px 0;font-size:13px;color:#6b7280;">Supporting</td>
+-                <td style="padding:4px 0;font-size:13px;color:#111;text-align:right;font-weight:600;">${escapeHtml(athleteFirstName)}${athleteGrade ? ` (${escapeHtml(athleteGrade)})` : ""}</td>
+-              </tr>
+-              <tr>
+-                <td style="padding:4px 0;font-size:13px;color:#6b7280;">Total</td>
+-                <td style="padding:4px 0;font-size:15px;color:#111;text-align:right;font-weight:800;">$${total.toFixed(2)}</td>
+-              </tr>
+-            </table>
+-
+-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-radius:8px;background:#fffbeb;border:1px solid #fde68a;">
+-              <tr>
+-                <td style="padding:14px 18px;vertical-align:middle;">
+-                  <p style="margin:0;font-size:13px;font-weight:700;color:#92400e;">🎉 Drawing held December 21, 2026 — Grand Prize: 2 Night Stay @ the Eastlund Hotel + 2 Blazer Tickets. Winners notified by phone/email.</p>
+-                </td>
+-                <td style="padding:14px 18px 14px 0;vertical-align:middle;width:56px;">
+-                  <img src="https://g.tlcdn.com/view/03fde12403b344e5b5da2042de0d7f5e.jpg" alt="Hotel Eastlund" width="48" style="display:block;border-radius:6px;" />
+-                </td>
+-              </tr>
+-            </table>
+-          </td>
+-        </tr>
+-        <tr>
+-          <td bgcolor="#f8fafc" style="background-color:#f8fafc;padding:20px 32px;border-top:1px solid #e5e7eb;">
+-            <p style="margin:0;font-size:12px;color:#9ca3af;">
+-              Hilhi Youth Basketball · Hillsboro, Oregon<br/>
+-              Questions? Email us at <a href="mailto:info@hilhiyouthbbx.com" style="color:#2563eb;">info@hilhiyouthbbx.com</a>
+-            </p>
+-          </td>
+-        </tr>
+-      </table>
+-    </td></tr>
+-  </table>
+-</body></html>`;
+-}
+-
+-async function sendEmail(to: string, subject: string, html: string) {
+-  const smtpHost = process.env.SMTP_HOST;
+-  const smtpUser = process.env.SMTP_USER;
+-  const smtpPass = process.env.SMTP_PASS;
+-  if (!smtpHost || !smtpUser || !smtpPass) return; // email not configured — non-fatal
+-  const transporter = nodemailer.createTransport({
+-    host: smtpHost, port: Number(process.env.SMTP_PORT || 587), secure: false,
+-    auth: { user: smtpUser, pass: smtpPass },
+-  });
+-  await transporter.sendMail({ from: `"Hilhi Youth Basketball" <${smtpUser}>`, to, subject, html });
+-}
+diff --git a/lib/raffle-email.ts b/lib/raffle-email.ts
+new file mode 100644
+index 0000000..f32ac7b
+--- /dev/null
++++ b/lib/raffle-email.ts
+@@ -0,0 +1,113 @@
++import nodemailer from "nodemailer";
++
++export const ADMIN_COPY_EMAIL = "info@hilhiyouthbbx.com";
++
++export function escapeHtml(s: string): string {
++  return (s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
++}
++
++export function ticketEmailHtml(opts: {
++  buyerName: string; athleteFirstName: string; athleteGrade: string;
++  ticketNumbers: string[]; total: number; isAdminCopy: boolean; payNote?: string;
++}): string {
++  const { buyerName, athleteFirstName, athleteGrade, ticketNumbers, total, isAdminCopy, payNote } = opts;
++  const ticketRows = ticketNumbers.map(n => `
++    <tr>
++      <td style="padding:12px 16px;border-bottom:1px solid #e5e7eb;font-family:monospace;font-size:16px;font-weight:800;color:#111;letter-spacing:1px;">${escapeHtml(n)}</td>
++    </tr>`).join("");
++
++  return `
++<!DOCTYPE html><html><head><meta charset="UTF-8"/>
++<meta name="color-scheme" content="light"/><meta name="supported-color-schemes" content="light"/></head>
++<body style="margin:0;padding:0;background:#f9fafb;font-family:system-ui,sans-serif;">
++  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f9fafb;">
++    <tr><td align="center">
++      <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:12px;overflow:hidden;">
++        <tr>
++          <td bgcolor="#1e3a8a" style="background-color:#1e3a8a;padding:24px 32px;">
++            <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
++              <td style="padding-right:16px;vertical-align:middle;">
++                <img src="https://www.hilhiyouthbbx.com/spartan-head-white.png" alt="Hilhi Spartans" width="48" height="50" style="display:block;border:0;" />
++              </td>
++              <td style="vertical-align:middle;padding-right:16px;">
++                <span style="display:inline-block;color:#ffffff !important;font-size:22px;font-weight:800;line-height:1.2;font-family:system-ui,sans-serif;">Hilhi Youth Basketball</span>
++              </td>
++              <td style="vertical-align:middle;">
++                <img src="https://g.tlcdn.com/view/2940a42489fa49268a178999d040f6c1.png" alt="Kem Hoops Sports Academy" width="56" style="display:block;border:0;" />
++              </td>
++            </tr></table>
++          </td>
++        </tr>
++        <tr>
++          <td style="padding:28px 32px;">
++            <h1 style="margin:0 0 6px;font-size:22px;font-weight:800;color:#111;">\u{1F39F}\uFE0F ${isAdminCopy ? "New Raffle Ticket Purchase" : "You're In the Raffle!"}</h1>
++            <p style="margin:0 0 20px;font-size:15px;line-height:1.6;color:#374151;">
++              ${isAdminCopy
++                ? `<strong>${escapeHtml(buyerName)}</strong> bought <strong>${ticketNumbers.length}</strong> ticket${ticketNumbers.length > 1 ? "s" : ""} supporting <strong>${escapeHtml(athleteFirstName)}</strong> (${escapeHtml(athleteGrade)}) &mdash; total <strong>$${total.toFixed(2)}</strong>.`
++                : `Thanks for supporting <strong>${escapeHtml(athleteFirstName) || "Hilhi Youth Basketball"}</strong>! Here ${ticketNumbers.length > 1 ? "are your ticket numbers" : "is your ticket number"} for the Hilhi Youth Basketball Fundraiser Raffle.`
++              }
++            </p>
++
++            ${payNote ? `<p style="margin:0 0 20px;padding:12px 16px;font-size:14px;line-height:1.5;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;">${escapeHtml(payNote)}</p>` : ""}
++            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;margin-bottom:20px;">
++              <thead>
++                <tr style="background:#f1f5f9;">
++                  <th style="padding:10px 16px;text-align:left;font-size:12px;font-weight:700;color:#6b7280;text-transform:uppercase;">Ticket Number${ticketNumbers.length > 1 ? "s" : ""}</th>
++                </tr>
++              </thead>
++              <tbody>${ticketRows}</tbody>
++            </table>
++
++            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:20px;">
++              <tr>
++                <td style="padding:4px 0;font-size:13px;color:#6b7280;">Purchased by</td>
++                <td style="padding:4px 0;font-size:13px;color:#111;text-align:right;font-weight:600;">${escapeHtml(buyerName)}</td>
++              </tr>
++              <tr>
++                <td style="padding:4px 0;font-size:13px;color:#6b7280;">Supporting</td>
++                <td style="padding:4px 0;font-size:13px;color:#111;text-align:right;font-weight:600;">${escapeHtml(athleteFirstName) || "Reply to tell us who"}${athleteGrade ? ` (${escapeHtml(athleteGrade)})` : ""}</td>
++              </tr>
++              <tr>
++                <td style="padding:4px 0;font-size:13px;color:#6b7280;">Total</td>
++                <td style="padding:4px 0;font-size:15px;color:#111;text-align:right;font-weight:800;">$${total.toFixed(2)}</td>
++              </tr>
++            </table>
++
++            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-radius:8px;background:#fffbeb;border:1px solid #fde68a;">
++              <tr>
++                <td style="padding:14px 18px;vertical-align:middle;">
++                  <p style="margin:0;font-size:13px;font-weight:700;color:#92400e;">\u{1F389} Drawing held December 21, 2026 &mdash; Grand Prize: 2 Night Stay @ the Eastlund Hotel + 2 Blazer Tickets. Winners notified by phone/email.</p>
++                </td>
++                <td style="padding:14px 18px 14px 0;vertical-align:middle;width:56px;">
++                  <img src="https://g.tlcdn.com/view/03fde12403b344e5b5da2042de0d7f5e.jpg" alt="Hotel Eastlund" width="48" style="display:block;border-radius:6px;" />
++                </td>
++              </tr>
++            </table>
++          </td>
++        </tr>
++        <tr>
++          <td bgcolor="#f8fafc" style="background-color:#f8fafc;padding:20px 32px;border-top:1px solid #e5e7eb;">
++            <p style="margin:0;font-size:12px;color:#9ca3af;">
++              Hilhi Youth Basketball &middot; Hillsboro, Oregon<br/>
++              Questions? Email us at <a href="mailto:info@hilhiyouthbbx.com" style="color:#2563eb;">info@hilhiyouthbbx.com</a>
++            </p>
++          </td>
++        </tr>
++      </table>
++    </td></tr>
++  </table>
++</body></html>`;
++}
++
++export async function sendEmail(to: string, subject: string, html: string) {
++  const smtpHost = process.env.SMTP_HOST;
++  const smtpUser = process.env.SMTP_USER;
++  const smtpPass = process.env.SMTP_PASS;
++  if (!smtpHost || !smtpUser || !smtpPass) return; // email not configured - non-fatal
++  const transporter = nodemailer.createTransport({
++    host: smtpHost, port: Number(process.env.SMTP_PORT || 587), secure: false,
++    auth: { user: smtpUser, pass: smtpPass },
++  });
++  await transporter.sendMail({ from: `"Hilhi Youth Basketball" <${smtpUser}>`, to, subject, html });
++}
++

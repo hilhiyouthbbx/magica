@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 const SIZES = ["YS", "YM", "YL", "AXS", "AS", "AM", "AL", "AXL", "A2XL", "A3XL"];
-interface Row { id: string; label: string; counts: Record<string, number>; productId?: string; variant?: string }
+interface Row { id: string; label: string; counts: Record<string, number>; productId?: string; variant?: string; qty?: number }
 interface Prod { id: string; name: string; isNew?: boolean; variants?: { color: string; label: string }[] }
 interface Stock { rows: Row[]; updatedAt: string }
 const newId = () => Math.random().toString(36).slice(2, 10);
@@ -48,7 +48,8 @@ export function MerchStockAdmin({ adminKey }: { adminKey: string }) {
   const rowTotal = (r: Row) => SIZES.reduce((n, s) => n + (r.counts[s] || 0), 0);
   const colTotal = (s: string, logo: boolean) => rows.filter(r => !!r.productId === logo).reduce((n, r) => n + (r.counts[s] || 0), 0);
   const grandBlank = rows.filter(r => !r.productId).reduce((n, r) => n + rowTotal(r), 0);
-  const grandLogo = rows.filter(r => !!r.productId).reduce((n, r) => n + rowTotal(r), 0);
+  const grandLogo = rows.filter(r => !!r.productId).reduce((n, r) => n + (r.qty || 0), 0);
+  const setQty = (i: number, v: string) => set(i, { qty: Math.max(0, Math.min(99999, Math.floor(Number(v) || 0))) });
   const prodById = (id?: string) => prods.find(p => p.id === id);
   const logoLabel = (pid: string, variant: string) => { const p = prodById(pid); const v = p?.variants?.find(x => x.color === variant); return `${p?.name || "Logo item"}${v ? " - " + v.label : ""}`; };
   const setProduct = (i: number, pid: string) => { const p = prodById(pid); const v = p?.variants?.[0]?.color || ""; set(i, { productId: pid, variant: v, label: logoLabel(pid, v) }); };
@@ -99,16 +100,15 @@ export function MerchStockAdmin({ adminKey }: { adminKey: string }) {
       <div className="pt-2 border-t border-white/10 space-y-3">
         <div>
           <h4 className="text-white font-bold text-sm">By logo</h4>
-          <p className="text-gray-400 text-xs">List the logo items you have made and how many of each color and size are left. Once an item is listed here, customers can only buy the colors and sizes that have a number. Items not listed here are not limited.</p>
+          <p className="text-gray-400 text-xs">List the logo items you have made and how many of each color are left. Logos are counted by quantity only, not by size. Once an item is listed here, customers can only buy it while its quantity is above zero. Items not listed here are not limited.</p>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-sm min-w-[980px]">
+          <table className="w-full text-sm min-w-[560px]">
             <thead>
               <tr className="text-gray-400 text-xs">
                 <th className="text-left px-2 py-2 w-56">Logo item</th>
                 <th className="text-left px-2 py-2 w-32">Color</th>
-                {SIZES.map(s => <th key={s} className="px-1 py-2 w-14">{s}</th>)}
-                <th className="px-2 py-2 w-14">Total</th>
+                <th className="px-2 py-2 w-28">Quantity left</th>
                 <th className="w-16" />
               </tr>
             </thead>
@@ -128,19 +128,15 @@ export function MerchStockAdmin({ adminKey }: { adminKey: string }) {
                       </select>
                     ) : <span className="text-gray-600 text-xs px-2">-</span>}
                   </td>
-                  {SIZES.map(sz => (
-                    <td key={sz} className="px-1 py-1.5">
-                      <input className={cell} type="number" min="0" inputMode="numeric" value={r.counts[sz] ?? ""} placeholder="-" aria-label={`${r.label || "Logo item"} ${sz}`} onChange={e => setCount(i, sz, e.target.value)} />
-                    </td>
-                  ))}
-                  <td className="px-2 py-1.5 text-center font-bold text-white">{rowTotal(r)}</td>
+                  <td className="px-2 py-1.5">
+                    <input className={cell} type="number" min="0" inputMode="numeric" value={r.qty ?? ""} placeholder="0" aria-label={`${r.label || "Logo item"} quantity left`} onChange={e => setQty(i, e.target.value)} />
+                  </td>
                   <td className="px-1 py-1.5"><button type="button" onClick={() => { if (confirm(`Remove "${r.label || "this row"}"?`)) setRows(rows.filter((_, j) => j !== i)); }} className="px-2 py-1 rounded-lg bg-red-500/15 text-red-300 text-xs hover:bg-red-500/25">Remove</button></td>
                 </tr>
               ))}
-              {rows.every(r => !r.productId) && <tr><td colSpan={SIZES.length + 4} className="px-2 py-4 text-gray-500 text-xs text-center">No logo items listed yet.</td></tr>}
+              {rows.every(r => !r.productId) && <tr><td colSpan={4} className="px-2 py-4 text-gray-500 text-xs text-center">No logo items listed yet.</td></tr>}
               <tr className="border-t border-white/15">
                 <td className="px-2 py-2 text-gray-300 font-bold" colSpan={2}>Total left</td>
-                {SIZES.map(sz => <td key={sz} className="px-1 py-2 text-center text-gray-300 font-semibold">{colTotal(sz, true)}</td>)}
                 <td className="px-2 py-2 text-center font-black text-emerald-300">{grandLogo}</td>
                 <td />
               </tr>

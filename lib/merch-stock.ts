@@ -19,6 +19,7 @@ export interface StockRow {
   label:  string;                    // e.g. "White Hoodies"
   counts: Record<string, number>;    // size -> how many left
   // Logo rows: stock for one store product (and one of its colors). Rows without productId are blank garments.
+  qty?:       number;                // logo rows: how many are left (no sizes)
   productId?: string;
   variant?:   string;                // color key of the product's variant; empty for products without colors
 }
@@ -79,8 +80,8 @@ function aggregate(lines: StockLine[]): StockLine[] {
 export function shortfall(stock: MerchStock, lines: StockLine[]): string | null {
   for (const l of aggregate(lines)) {
     const row = stock.rows.find(r => r.id === l.color);
-    if (!row) { if (l.strict) return `${l.label || "item"} in size ${l.size}`; continue; }
-    if (row.productId) { if ((row.counts[l.size] || 0) < l.qty) return `${l.label || row.label || "item"} in size ${l.size}`; continue; }
+    if (!row) { if (l.strict) return `${l.label || "item"}`; continue; }
+    if (row.productId) { if ((row.qty || 0) < l.qty) return `${l.label || row.label || "item"}`; continue; }
     if ((row.counts[l.size] || 0) < l.qty) return `${row.label.replace(/\s*hoodies?\s*$/i, "").trim() || row.label} hoodie in size ${l.size}`;
   }
   return null;
@@ -99,7 +100,7 @@ export function logoStockLines(stock: MerchStock, cart: Array<{ productId?: unkn
     const row = stock.rows.find(r => r.productId === pid && (r.variant || "") === v);
     out.push({
       color: row ? row.id : `__none__${pid}_${v}`,
-      size: String(i.size || ""),
+      size: "ANY",   // logo stock is one number per item and color, not per size
       qty: Math.max(0, Math.floor(Number(i.qty) || 0)),
       label: String(i.name || "item").replace(/[<>]/g, "").slice(0, 80),
       strict: true,
@@ -115,6 +116,7 @@ export async function takeStock(lines: StockLine[]): Promise<void> {
   aggregate(lines).forEach(l => {
     const row = rows.find(r => r.id === l.color);
     if (!row) return;
+    if (row.productId) { row.qty = Math.max(0, (row.qty || 0) - l.qty); return; }
     const left = Math.max(0, (row.counts[l.size] || 0) - l.qty);
     if (left > 0) row.counts[l.size] = left; else delete row.counts[l.size];
   });
@@ -133,7 +135,7 @@ export function cleanStock(input: unknown): MerchStock | null {
     });
     const row: StockRow = { id: String(r.id || `row${i}`).slice(0, 40), label: String(r.label ?? "").replace(/[<>]/g, "").trim().slice(0, 100), counts };
     const pid = String(r.productId ?? "").replace(/[<>]/g, "").trim().slice(0, 60);
-    if (pid) { row.productId = pid; row.variant = String(r.variant ?? "").replace(/[<>]/g, "").trim().slice(0, 40); }
+    if (pid) { row.productId = pid; row.variant = String(r.variant ?? "").replace(/[<>]/g, "").trim().slice(0, 40); row.counts = {}; const q = Math.floor(Number((r as { qty?: unknown }).qty)); row.qty = Number.isFinite(q) && q > 0 ? Math.min(q, 99999) : 0; }
     return row;
   });
   return { rows: out, updatedAt: new Date().toISOString() };

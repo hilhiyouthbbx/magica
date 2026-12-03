@@ -1,0 +1,170 @@
+diff --git a/app/admin/raffle-add-entry.tsx b/app/admin/raffle-add-entry.tsx
+index 39cad7f..9e3ab47 100644
+--- a/app/admin/raffle-add-entry.tsx
++++ b/app/admin/raffle-add-entry.tsx
+@@ -3 +3 @@
+-import { useState } from "react";
++import { useCallback, useEffect, useState } from "react";
+@@ -11 +11 @@ export function RaffleAddEntry({ adminKey }: { adminKey: string }) {
+-  const [f, setF] = useState({ buyerName: "", email: "", amount: "20", athleteFirstName: "", athleteGrade: "", transactionId: "", method: "PayPal" });
++  const [f, setF] = useState({ buyerName: "", email: "", amount: "20", athleteFirstName: "", athleteGrade: "", transactionId: "", method: "PayPal", sendEmail: false });
+@@ -14,0 +15,4 @@ export function RaffleAddEntry({ adminKey }: { adminKey: string }) {
++  const [list, setList] = useState<Entry[] | null>(null);
++  const url = `/api/admin/raffle-entry?key=${encodeURIComponent(adminKey)}`;
++  const loadList = useCallback(async () => { try { const r = await fetch(url, { cache: "no-store" }); if (r.ok) setList((await r.json()).entries); } catch { /* ignore */ } }, [url]);
++  useEffect(() => { loadList(); }, [loadList]);
+@@ -20 +24 @@ export function RaffleAddEntry({ adminKey }: { adminKey: string }) {
+-      const r = await fetch(`/api/admin/raffle-entry?key=${encodeURIComponent(adminKey)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(f) });
++      const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(f) });
+@@ -23 +27 @@ export function RaffleAddEntry({ adminKey }: { adminKey: string }) {
+-        setMsg({ t: `Done. ${d.qty} ticket${d.qty > 1 ? "s" : ""}: ${d.ticketNumbers.join(", ")}.${d.emailed ? " Emailed to the buyer." : " The email could not be sent - tell the buyer their numbers."}` });
++        setMsg({ t: `Done. ${d.qty} ticket${d.qty > 1 ? "s" : ""}: ${d.ticketNumbers.join(", ")}.${f.sendEmail ? (d.emailed ? " Emailed to the buyer." : " The email could not be sent - send it from the list below.") : " Not emailed yet: add the athlete below, then press Send email."}` });
+@@ -24,0 +29 @@ export function RaffleAddEntry({ adminKey }: { adminKey: string }) {
++        loadList();
+@@ -30,0 +36 @@ export function RaffleAddEntry({ adminKey }: { adminKey: string }) {
++    <div className="space-y-4">
+@@ -34 +40 @@ export function RaffleAddEntry({ adminKey }: { adminKey: string }) {
+-        <p className="text-gray-400 text-xs">Copy these from the PayPal (or Venmo) receipt. Every $20 is one raffle ticket. The buyer gets their ticket numbers by email.</p>
++        <p className="text-gray-400 text-xs">Copy these from the PayPal (or Venmo) receipt. Every $20 is one raffle ticket. The buyer is emailed their ticket numbers when you tick the box below, or later from the list.</p>
+@@ -52 +58,4 @@ export function RaffleAddEntry({ adminKey }: { adminKey: string }) {
+-      <button disabled={busy} className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-sm font-bold">{busy ? "Saving..." : "Create tickets and email the buyer"}</button>
++      <label className="flex items-center gap-2 text-sm text-gray-300 cursor-pointer">
++        <input type="checkbox" checked={f.sendEmail} onChange={e => setF(p => ({ ...p, sendEmail: e.target.checked }))} /> Email the buyer now (leave unchecked to add the athlete first)
++      </label>
++      <button disabled={busy} className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-sm font-bold">{busy ? "Saving..." : f.sendEmail ? "Create tickets and email the buyer" : "Create tickets"}</button>
+@@ -54,0 +64,47 @@ export function RaffleAddEntry({ adminKey }: { adminKey: string }) {
++    {list && list.length > 0 && (
++      <div className="rounded-2xl border border-white/10 p-4 space-y-3">
++        <div>
++          <div className="text-white font-bold text-sm">Entries you added</div>
++          <p className="text-gray-400 text-xs">Type the athlete, press Save, then Send email. The buyer gets their ticket numbers and you get a copy.</p>
++        </div>
++        {list.map(e => <EntryRow key={e.id} e={e} url={url} onDone={loadList} />)}
++      </div>
++    )}
++    </div>
++  );
++}
++
++interface Entry { id: string; name: string; email: string; tickets: string[]; amount: string; method: string; athlete: string; grade: string; emailed: boolean }
++
++function EntryRow({ e, url, onDone }: { e: Entry; url: string; onDone: () => void }) {
++  const [athlete, setAthlete] = useState(e.athlete);
++  const [grade, setGrade] = useState(e.grade);
++  const [busy, setBusy] = useState("");
++  const [note, setNote] = useState<{ t: string; bad?: boolean } | null>(null);
++  const dirty = athlete.trim() !== e.athlete || grade !== e.grade;
++  async function call(action: "update" | "send") {
++    setBusy(action); setNote(null);
++    try {
++      const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, id: e.id, athleteFirstName: athlete, athleteGrade: grade }) });
++      const d = await r.json();
++      if (d.ok) { setNote({ t: action === "send" ? "Email sent." : "Saved." }); onDone(); } else setNote({ t: d.error || "Something went wrong.", bad: true });
++    } catch { setNote({ t: "Network error. Please try again.", bad: true }); }
++    setBusy("");
++  }
++  return (
++    <div className="rounded-xl bg-white/5 p-3 space-y-2">
++      <div className="flex flex-wrap items-baseline justify-between gap-2">
++        <div className="text-white text-sm font-semibold">{e.name} <span className="text-gray-400 font-normal">&middot; {e.email}</span></div>
++        <span className={`text-[11px] font-bold ${e.emailed ? "text-emerald-400" : "text-amber-300"}`}>{e.emailed ? "Emailed" : "Not emailed yet"}</span>
++      </div>
++      <div className="text-gray-400 text-xs">${e.amount} {e.method} &middot; {e.tickets.join(", ")}</div>
++      <div className="grid grid-cols-1 sm:grid-cols-[1fr_160px_auto_auto] gap-2 items-center">
++        <input className={box} placeholder="Athlete first name" value={athlete} onChange={ev => setAthlete(ev.target.value)} aria-label={`Athlete for ${e.name}`} />
++        <select className={`${box} bg-gray-800`} value={grade} onChange={ev => setGrade(ev.target.value)} aria-label={`Grade for ${e.name}`}>
++          {GRADES.map(g => <option key={g} value={g}>{g || "Grade"}</option>)}
++        </select>
++        <button type="button" disabled={!!busy || !dirty} onClick={() => call("update")} className="px-3 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-40 text-white text-sm font-bold">{busy === "update" ? "..." : "Save"}</button>
++        <button type="button" disabled={!!busy || dirty} onClick={() => call("send")} title={dirty ? "Press Save first" : ""} className="px-3 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white text-sm font-bold">{busy === "send" ? "Sending..." : e.emailed ? "Send again" : "Send email"}</button>
++      </div>
++      {note && <p className={`text-xs ${note.bad ? "text-red-400" : "text-emerald-400"}`}>{note.t}</p>}
++    </div>
+diff --git a/app/api/admin/raffle-entry/route.ts b/app/api/admin/raffle-entry/route.ts
+index 58707b0..74e7670 100644
+--- a/app/api/admin/raffle-entry/route.ts
++++ b/app/api/admin/raffle-entry/route.ts
+@@ -2 +2 @@ import { NextRequest, NextResponse } from "next/server";
+-import { getContacts, saveContact } from "@/lib/contacts";
++import { getContacts, saveContact, updateContact, type Contact } from "@/lib/contacts";
+@@ -12,2 +12,38 @@ const clean = (v: unknown, n = 120) => String(v ?? "").replace(/[<>]/g, "").repl
+-// Admin: turn a PayPal / Venmo payment that arrived without a raffle registration into real tickets.
+-// Tickets = amount paid / $20. Sends the ticket numbers to the buyer and a copy to the club inbox.
++const ticketsOf = (c: Contact) => ((c.notes || "").match(/ON\d{4}-\d{5}/g) || []);
++const emailedOf = (c: Contact) => /Ticket email sent/.test(c.notes || "") || !/Added by admin/.test(c.notes || "");
++const methodOf = (c: Contact) => (/Venmo/.test(c.paymentStatus || "") ? "Venmo" : "PayPal");
++const athleteOf = (c: Contact) => (c.camperName || "").replace(/\s*\([^)]*\)\s*$/, "").trim();
++
++/** Sends the ticket email to the buyer and a copy to the club, and marks the entry as emailed. */
++async function sendTicketEmails(c: Contact): Promise<boolean> {
++  const tickets = ticketsOf(c);
++  const total = Number(c.amountPaid) || tickets.length * TICKET_PRICE;
++  const athlete = athleteOf(c), grade = c.grade || "";
++  const paid = /^Paid/.test(c.paymentStatus || "");
++  const m = methodOf(c);
++  const buyerNote = paid
++    ? `Thank you! Your $${total.toFixed(2)} ${m} payment was received.${athlete ? "" : " Please reply to this email and tell us which athlete you are supporting."}`
++    : `Your tickets are saved and count once your $${total.toFixed(2)} ${m} payment arrives.`;
++  const adminNote = `Ticket email sent by hand to ${c.email}.`;
++  try {
++    await Promise.all([
++      sendEmail(c.email, `Your Hilhi Raffle Ticket${tickets.length > 1 ? "s" : ""} - ${tickets[0]}`, ticketEmailHtml({ buyerName: c.name, athleteFirstName: athlete, athleteGrade: grade, ticketNumbers: tickets, total, isAdminCopy: false, payNote: buyerNote })),
++      sendEmail(ADMIN_COPY_EMAIL, `Raffle entry emailed - ${c.name} ($${total.toFixed(2)})`, ticketEmailHtml({ buyerName: c.name, athleteFirstName: athlete, athleteGrade: grade, ticketNumbers: tickets, total, isAdminCopy: true, payNote: adminNote })),
++    ]);
++  } catch { return false; }
++  await updateContact(c.id, { notes: `${c.notes || ""} | Ticket email sent ${new Date().toISOString().slice(0, 16).replace("T", " ")}` });
++  return true;
++}
++
++// GET: raffle entries that were added by hand (newest first), so the admin can fill in the athlete and send the email.
++export async function GET(req: NextRequest) {
++  if (!isAdmin(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
++  const all = (await getContacts()).filter(c => c.source === "raffle" && /Added by admin/.test(c.notes || ""));
++  const entries = all.reverse().slice(0, 60).map(c => ({
++    id: c.id, name: c.name, email: c.email, tickets: ticketsOf(c), amount: c.amountPaid || "", method: methodOf(c),
++    athlete: athleteOf(c), grade: c.grade || "", emailed: emailedOf(c),
++  }));
++  return NextResponse.json({ entries }, { headers: { "Cache-Control": "no-store" } });
++}
++
++// POST: create tickets for a payment with no registration (default), or update / email an existing entry.
+@@ -16,0 +53,21 @@ export async function POST(req: NextRequest) {
++
++  if (b.action === "update" || b.action === "send") {
++    const c = (await getContacts()).find(x => x.id === String(b.id || "") && x.source === "raffle");
++    if (!c) return NextResponse.json({ error: "Entry not found." }, { status: 404 });
++    let cur = c;
++    if (b.action === "update") {
++      const athlete = clean(b.athleteFirstName, 60), grade = clean(b.athleteGrade, 20);
++      const label = athlete ? `${athlete}${grade ? ` (${grade})` : ""}` : "";
++      const supporting = label || "athlete not given yet";
++      const notes = /Supporting: [^|]*/.test(c.notes || "") ? (c.notes || "").replace(/Supporting: [^|]*/, `Supporting: ${supporting} `) : `${c.notes || ""} | Supporting: ${supporting}`;
++      await updateContact(c.id, { camperName: label, grade, notes });
++      cur = { ...c, camperName: label, grade, notes };
++    }
++    if (b.action === "send") {
++      if (!cur.email.includes("@")) return NextResponse.json({ error: "This entry has no valid email." }, { status: 400 });
++      const ok = await sendTicketEmails(cur);
++      if (!ok) return NextResponse.json({ error: "The email could not be sent. Please try again." }, { status: 502 });
++    }
++    return NextResponse.json({ ok: true });
++  }
++
+@@ -42,10 +99,7 @@ export async function POST(req: NextRequest) {
+-  const buyerNote = `Thank you! Your $${total.toFixed(2)} ${method} payment was received.${athlete ? "" : " Please reply to this email and tell us which athlete you are supporting."}`;
+-  const adminNote = `Added by hand from a ${method} payment. ${athlete ? "" : "Athlete not known yet - ask the buyer."}`;
+-  let emailed = true;
+-  try {
+-    await Promise.all([
+-      sendEmail(email, `Your Hilhi Raffle Ticket${qty > 1 ? "s" : ""} - ${ticketNumbers[0]}`, ticketEmailHtml({ buyerName, athleteFirstName: athlete, athleteGrade: grade, ticketNumbers, total, isAdminCopy: false, payNote: buyerNote })),
+-      sendEmail(ADMIN_COPY_EMAIL, `Raffle entry added - ${buyerName} ($${total.toFixed(2)})`, ticketEmailHtml({ buyerName, athleteFirstName: athlete, athleteGrade: grade, ticketNumbers, total, isAdminCopy: true, payNote: adminNote })),
+-    ]);
+-  } catch { emailed = false; }
+-  return NextResponse.json({ ok: true, ticketNumbers, qty, total, emailed });
++  // The email is optional here: leave it off to add the athlete first, then send it from the list below.
++  let emailed = false;
++  if (b.sendEmail === true) {
++    const saved = (await getContacts()).filter(c => c.source === "raffle" && c.email === email).pop();
++    if (saved) emailed = await sendTicketEmails(saved);
++  }
++  return NextResponse.json({ ok: true, ticketNumbers, qty, total, emailed, wantedEmail: b.sendEmail === true });

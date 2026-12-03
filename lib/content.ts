@@ -85,6 +85,8 @@ export interface MerchProduct {
   isNew?:   boolean; // shows the NEW badge and appears under the New button
   // Garment colors for this one logo/style. Picking a color swaps the picture.
   variants?: { color: string; label: string; imageUrl: string }[];
+  // Which logo (Merch Inventory > Logos) this item uses. Its quantity is shared by every item with the same logo.
+  logoId?: string;
 }
 
 export interface ProgramCard {

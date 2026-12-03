@@ -1367,6 +1367,8 @@ function PagesTab({ adminKey }: { adminKey: string }) {
   const [editCamp,   setEditCamp]  = useState<CampItem | null>(null);
   const [editCoach,     setEditCoach]     = useState<{ type:"youth"|"hs"; coach:Coach|null }>({ type:"youth", coach:null });
   const [editMerchProd, setEditMerchProd] = useState<MerchProduct | null>(null);
+  const [logoChoices, setLogoChoices] = useState<{ id: string; label: string }[]>([]);
+  useEffect(() => { if (!editMerchProd) return; fetch("/api/merch-stock", { cache: "no-store" }).then(r => r.json()).then(d => setLogoChoices((d?.rows ?? []).filter((r: { logo?: boolean }) => r.logo))).catch(() => {}); }, [editMerchProd]);
   const [editVideo,     setEditVideo]     = useState<VideoItem | null>(null);
 
   useEffect(() => { fetch(`/api/content`).then(r=>r.json()).then(setContent); }, []);
@@ -2160,6 +2162,15 @@ function PagesTab({ adminKey }: { adminKey: string }) {
               </div>
             </div>
             <ImageField label="Product Image" value={editMerchProd.imageUrl} onChange={v => setEditMerchProd(p => p ? {...p, imageUrl:v} : p)} adminKey={adminKey} />
+            <div>
+              <label className="block text-gray-400 text-xs font-semibold mb-1">Logo (for inventory)</label>
+              <select value={editMerchProd.logoId || ""} onChange={e => setEditMerchProd(p => p ? {...p, logoId: e.target.value || undefined} : p)}
+                className="w-full px-3 py-2.5 rounded-xl bg-gray-800 border border-white/15 text-white text-sm focus:outline-none focus:border-blue-500">
+                <option value="">No logo limit</option>
+                {logoChoices.map(l => <option key={l.id} value={l.id}>{l.label || "(unnamed logo)"}</option>)}
+              </select>
+              <p className="text-gray-500 text-[11px] mt-1">Add logos in Pages &rarr; Merch Inventory &rarr; Logos. Items that share a logo share its quantity.</p>
+            </div>
             <div className="rounded-xl border border-white/10 p-3 space-y-3">
               <div className="flex items-center justify-between">
                 <div>

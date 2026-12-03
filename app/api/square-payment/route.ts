@@ -61,7 +61,7 @@ export async function POST(req: NextRequest) {
     {
       try {
         const stockNow = await getMerchStock();
-        stockLines = [...stockLines, ...logoStockLines(stockNow, cart)];
+        stockLines = [...stockLines, ...logoStockLines(stockNow, cart, pid => catalog.get(pid)?.logoId)];
         const short = shortfall(stockNow, stockLines);
         if (short) return NextResponse.json({ success: false, error: `Sorry, the ${short} is not available any more. Please remove it from your cart.` }, { status: 409 });
       } catch { /* if stock can't be read, do not block the order */ }

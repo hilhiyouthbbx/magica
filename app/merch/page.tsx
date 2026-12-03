@@ -38,7 +38,7 @@ const CATS  = [
 ];
 
 interface CartItem { productId:string; name:string; price:number; size:string; qty:number; imageUrl:string; color?:string; colorLabel?:string; variant?:string; variantLabel?:string; }
-interface StockRow { id:string; label:string; counts:Record<string,number>; productId?:string; variant?:string; qty?:number }
+interface StockRow { id:string; label:string; counts:Record<string,number>; logo?:boolean; qty?:number }
 // Hoodies are sold from blank-garment inventory (color + size). Other items are not tracked.
 const HOODIE_SIZES = ["YS","YM","YL","AXS","AS","AM","AL","AXL","A2XL","A3XL"];
 const colorName = (label:string) => label.replace(/\s*hoodies?\s*$/i, "").trim() || label;
@@ -105,13 +105,16 @@ export default function MerchPage() {
   }
   useEffect(() => { loadStock(); }, []);
 
-  const hoodieRows = (stock ?? []).filter(r => !r.productId && /hood/i.test(r.label));
-  const logoRows = (stock ?? []).filter(r => r.productId);
-  // A product is tracked by logo once the inventory lists it: only listed colors and sizes with a number can be bought.
-  const isLogoTracked = (pid: string) => logoRows.some(r => r.productId === pid);
-  const logoLeft = (pid: string, variant: string | undefined, _size?: string) => {
-    const row = logoRows.find(r => r.productId === pid && (r.variant || "") === (variant || ""));
-    const inCart = cart.filter(i => i.productId === pid && (i.variant || "") === (variant || "")).reduce((n, i) => n + i.qty, 0);
+  const hoodieRows = (stock ?? []).filter(r => !r.logo && /hood/i.test(r.label));
+  const logoRows = (stock ?? []).filter(r => r.logo);
+  // A product is limited by its logo's quantity when the admin picked a logo for it and that logo is listed.
+  const logoIdOf = (productId: string) => { const lid = products.find(p => p.id === productId)?.logoId; return lid && logoRows.some(r => r.id === lid) ? lid : undefined; };
+  const isLogoTracked = (pid: string) => !!logoIdOf(pid);
+  // How many of this logo are left after what is already in the cart (all items that use the same logo share the number).
+  const logoLeft = (pid: string, _variant?: string | undefined, _size?: string) => {
+    const lid = logoIdOf(pid); if (!lid) return 99999;
+    const row = logoRows.find(r => r.id === lid);
+    const inCart = cart.filter(i => logoIdOf(i.productId) === lid).reduce((n, i) => n + i.qty, 0);
     return Math.max(0, (row?.qty || 0) - inCart);
   };
   const logoVariantLeft = (pid: string, variant: string | undefined) => logoLeft(pid, variant);
@@ -428,7 +431,7 @@ export default function MerchPage() {
                               </div>
                               <div className="flex flex-wrap gap-1">
                                 {p.variants!.map(v => {
-                                  const vgone = logoT && logoVariantLeft(p.id, v.color) <= 0;
+                                  const vgone = false;
                                   return (
                                     <button key={v.color} disabled={vgone} title={vgone ? "Not available" : v.label}
                                       onClick={() => { setVsel(x => ({ ...x, [p.id]: v.color })); }}

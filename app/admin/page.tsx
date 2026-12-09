@@ -2551,6 +2551,7 @@ function EmailBlastModal({ adminKey, allContacts, initialSource, onClose }: {
 // "Design your own" merch: the logos buyers can put on a hoodie / long sleeve / short sleeve, and the three prices.
 function BuildLogosAdmin({ build, onChange, adminKey }: { build: BuildSettings; onChange: (b: BuildSettings) => void; adminKey: string }) {
   const [busy, setBusy] = useState("");
+  const [drag, setDrag] = useState(false);
   const set = (patch: Partial<BuildSettings>) => onChange({ ...build, ...patch });
   const setLogo = (id: string, patch: Partial<BuildSettings["logos"][number]>) => set({ logos: build.logos.map(l => l.id === id ? { ...l, ...patch } : l) });
   async function addMany(files: FileList | null) {
@@ -2592,7 +2593,13 @@ function BuildLogosAdmin({ build, onChange, adminKey }: { build: BuildSettings; 
             <input type="file" accept="image/*" multiple className="hidden" onChange={e => { addMany(e.target.files); e.target.value = ""; }} />
           </label>
         </div>
-        {busy && <p className="text-amber-300 text-xs mb-2">{busy}</p>}
+        <div
+          onDragOver={e => { e.preventDefault(); setDrag(true); }}
+          onDragLeave={() => setDrag(false)}
+          onDrop={e => { e.preventDefault(); setDrag(false); const fs = Array.from(e.dataTransfer.files).filter(f => f.type.startsWith("image/")); if (fs.length) { const dt = new DataTransfer(); fs.forEach(f => dt.items.add(f)); addMany(dt.files); } }}
+          className={`rounded-xl border-2 border-dashed px-4 py-6 text-center text-sm mb-3 transition-all ${drag ? "border-blue-400 bg-blue-500/15 text-white" : "border-white/20 text-gray-400"}`}>
+          {busy || (drag ? "Drop to upload" : "Drag logo files here to upload them (you can drop many at once)")}
+        </div>
         <div className="grid sm:grid-cols-2 gap-3">
           {build.logos.map(l => (
             <div key={l.id} className={`rounded-xl border p-3 flex items-center gap-3 ${l.hidden ? "border-white/5 opacity-60" : "border-white/10"}`}>

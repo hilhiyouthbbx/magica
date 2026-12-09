@@ -1,0 +1,65 @@
+diff --git a/app/admin/page.tsx b/app/admin/page.tsx
+index 7815fae..dd56a85 100644
+--- a/app/admin/page.tsx
++++ b/app/admin/page.tsx
+@@ -1372 +1372,2 @@ function PagesTab({ adminKey }: { adminKey: string }) {
+-  useEffect(() => { if (!editMerchProd) return; fetch("/api/merch-stock", { cache: "no-store" }).then(r => r.json()).then(d => setLogoChoices((d?.rows ?? []).filter((r: { logo?: boolean }) => r.logo))).catch(() => {}); }, [editMerchProd]);
++  const [stockChoices, setStockChoices] = useState<{ id: string; label: string }[]>([]);
++  useEffect(() => { if (!editMerchProd) return; fetch("/api/merch-stock", { cache: "no-store" }).then(r => r.json()).then(d => { setLogoChoices((d?.rows ?? []).filter((r: { logo?: boolean }) => r.logo)); setStockChoices((d?.rows ?? []).filter((r: { logo?: boolean; label?: string }) => !r.logo && /hood/i.test(r.label || ""))); }).catch(() => {}); }, [editMerchProd]);
+@@ -2196,0 +2198,10 @@ function PagesTab({ adminKey }: { adminKey: string }) {
++                  {stockChoices.length > 0 && (
++                    <div>
++                      <label className="block text-gray-400 text-xs font-semibold mb-1">Count from inventory (hoodies)</label>
++                      <select value={v.stockId || ""} onChange={e => { const val = e.target.value; setEditMerchProd(p => p ? {...p, variants:(p.variants||[]).map((x,xi) => xi===vi ? {...x, stockId: val || undefined} : x)} : p); }}
++                        className="w-full px-3 py-2 rounded-lg bg-gray-800 border border-white/15 text-white text-sm focus:outline-none focus:border-blue-500">
++                        <option value="">No inventory limit</option>
++                        {stockChoices.map(r => <option key={r.id} value={r.id}>{r.label}</option>)}
++                      </select>
++                    </div>
++                  )}
+@@ -2215 +2226 @@ function PagesTab({ adminKey }: { adminKey: string }) {
+-                  .map(v => ({ color: v.label.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "color", label: v.label.trim(), imageUrl: v.imageUrl }));
++                  .map(v => ({ color: v.label.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "color", label: v.label.trim(), imageUrl: v.imageUrl, ...(v.stockId ? { stockId: v.stockId } : {}) }));
+diff --git a/app/merch/page.tsx b/app/merch/page.tsx
+index e0a68d8..557c8c7 100644
+--- a/app/merch/page.tsx
++++ b/app/merch/page.tsx
+@@ -121,0 +122,3 @@ export default function MerchPage() {
++  // Colors of a merged item can point at a blank-hoodie inventory row (variant.stockId): that row's counts then limit the sale.
++  const hasStockVar = (p: MerchProduct) => hoodieRows.length > 0 && !!p.variants?.some(v => v.stockId && hoodieRows.some(r => r.id === v.stockId));
++  const stockOfVar = (p: MerchProduct, vcolor?: string) => { const sid = p.variants?.find(v => v.color === vcolor)?.stockId; return sid && hoodieRows.some(r => r.id === sid) ? sid : undefined; };
+@@ -244 +247 @@ export default function MerchPage() {
+-    const color = tracked ? colors[p.id] : undefined;
++    const color = tracked ? colors[p.id] : (hasStockVar(p) ? stockOfVar(p, variant) : undefined);
+@@ -247 +250 @@ export default function MerchPage() {
+-    if (tracked && color && leftOf(color, size) <= 0) return;
++    if ((tracked || hasStockVar(p)) && color && leftOf(color, size) <= 0) return;
+@@ -401 +404,2 @@ export default function MerchPage() {
+-                    const allGone = (tracked && hoodieRows.every(r => colorLeft(r.id) <= 0)) || (logoT && (p.variants && p.variants.length ? p.variants.map(v => v.color) : [""]).every(v => logoVariantLeft(p.id, v) <= 0));
++                    const sv = hasStockVar(p);
++                    const allGone = (sv && p.variants!.every(v => { const sid = stockOfVar(p, v.color); return !!sid && colorLeft(sid) <= 0; })) || (tracked && hoodieRows.every(r => colorLeft(r.id) <= 0)) || (logoT && (p.variants && p.variants.length ? p.variants.map(v => v.color) : [""]).every(v => logoVariantLeft(p.id, v) <= 0));
+@@ -406 +410,2 @@ export default function MerchPage() {
+-                    const comboGone = (tracked && !!selColor && !colorReq && !!sel && sel !== "__REQUIRED__" && leftOf(selColor, sel) <= 0) || (logoT && (!hasVar || !!chosenVar) && logoLeft(p.id, chosenVar) <= 0);
++                    const selStock = sv ? stockOfVar(p, chosenVar) : undefined;
++                    const comboGone = (sv && !!selStock && !!sel && sel !== "__REQUIRED__" && leftOf(selStock, sel) <= 0) || (tracked && !!selColor && !colorReq && !!sel && sel !== "__REQUIRED__" && leftOf(selColor, sel) <= 0) || (logoT && (!hasVar || !!chosenVar) && logoLeft(p.id, chosenVar) <= 0);
+@@ -434 +439,2 @@ export default function MerchPage() {
+-                                  const vgone = false;
++                                  const vsid = sv ? stockOfVar(p, v.color) : undefined;
++                                  const vgone = !!vsid && colorLeft(vsid) <= 0;
+@@ -437 +443 @@ export default function MerchPage() {
+-                                      onClick={() => { setVsel(x => ({ ...x, [p.id]: v.color })); }}
++                                      onClick={() => { setVsel(x => ({ ...x, [p.id]: v.color })); if (vsid && sel && sel !== "__REQUIRED__" && leftOf(vsid, sel) <= 0) setSizes(s => { const n = {...s}; delete n[p.id]; return n; }); }}
+@@ -476 +482 @@ export default function MerchPage() {
+-                              {(tracked ? HOODIE_SIZES : SIZES).map(sz => {
++                              {((tracked || sv) ? HOODIE_SIZES : SIZES).map(sz => {
+@@ -478 +484 @@ export default function MerchPage() {
+-                                  ;
++                                  || (sv && (selStock ? leftOf(selStock, sz) <= 0 : p.variants!.every(v => { const sid = stockOfVar(p, v.color); return !sid || leftOf(sid, sz) <= 0; })));
+diff --git a/lib/content.ts b/lib/content.ts
+index ed5e16d..acd8978 100644
+--- a/lib/content.ts
++++ b/lib/content.ts
+@@ -87 +87,2 @@ export interface MerchProduct {
+-  variants?: { color: string; label: string; imageUrl: string }[];
++  // stockId (optional): id of a blank-garment row in Merch Inventory, so this color's counts limit the sale.
++  variants?: { color: string; label: string; imageUrl: string; stockId?: string }[];

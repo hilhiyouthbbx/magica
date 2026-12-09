@@ -119,6 +119,9 @@ export default function MerchPage() {
   };
   const logoVariantLeft = (pid: string, variant: string | undefined) => logoLeft(pid, variant);
   const isTracked = (p: MerchProduct) => p.cat === "hoodie" && !(p.variants && p.variants.length) && !isLogoTracked(p.id) && hoodieRows.length > 0;
+  // Colors of a merged item can point at a blank-hoodie inventory row (variant.stockId): that row's counts then limit the sale.
+  const hasStockVar = (p: MerchProduct) => hoodieRows.length > 0 && !!p.variants?.some(v => v.stockId && hoodieRows.some(r => r.id === v.stockId));
+  const stockOfVar = (p: MerchProduct, vcolor?: string) => { const sid = p.variants?.find(v => v.color === vcolor)?.stockId; return sid && hoodieRows.some(r => r.id === sid) ? sid : undefined; };
   // How many of this color + size are still free after what is already in the cart.
   const leftOf = (rowId:string, size:string) => {
     const row = hoodieRows.find(r => r.id === rowId);
@@ -241,10 +244,10 @@ export default function MerchPage() {
     const variant = vchosen?.color;
     const logoT = isLogoTracked(p.id);
     if (logoT && logoLeft(p.id, variant) <= 0) return;
-    const color = tracked ? colors[p.id] : undefined;
+    const color = tracked ? colors[p.id] : (hasStockVar(p) ? stockOfVar(p, variant) : undefined);
     if (tracked && (!color || color === "__REQUIRED__")) { setColors(c => ({ ...c, [p.id]: "__REQUIRED__" })); if (!size) setSizes(s => ({ ...s, [p.id]: "__REQUIRED__" })); return; }
     if (!size || size === "__REQUIRED__") { setSizes(s => ({ ...s, [p.id]: "__REQUIRED__" })); return; }
-    if (tracked && color && leftOf(color, size) <= 0) return;
+    if ((tracked || hasStockVar(p)) && color && leftOf(color, size) <= 0) return;
     const colorLabel = tracked && color ? colorName(hoodieRows.find(r => r.id === color)?.label || "") : undefined;
     setCart(prev => {
       const ex = prev.find(i => i.productId === p.id && i.size === size && i.color === color && i.variant === variant);
@@ -398,12 +401,14 @@ export default function MerchPage() {
                     const selColor = tracked ? colors[p.id] : undefined;
                     const colorReq = selColor === "__REQUIRED__";
                     const logoT = isLogoTracked(p.id);
-                    const allGone = (tracked && hoodieRows.every(r => colorLeft(r.id) <= 0)) || (logoT && (p.variants && p.variants.length ? p.variants.map(v => v.color) : [""]).every(v => logoVariantLeft(p.id, v) <= 0));
+                    const sv = hasStockVar(p);
+                    const allGone = (sv && p.variants!.every(v => { const sid = stockOfVar(p, v.color); return !!sid && colorLeft(sid) <= 0; })) || (tracked && hoodieRows.every(r => colorLeft(r.id) <= 0)) || (logoT && (p.variants && p.variants.length ? p.variants.map(v => v.color) : [""]).every(v => logoVariantLeft(p.id, v) <= 0));
                     const hasVar = !!(p.variants && p.variants.length);
                     const selVar = hasVar ? p.variants!.find(v => v.color === vsel[p.id]) : undefined;
                     const varReq = vsel[p.id] === "__REQUIRED__";
                     const chosenVar = vsel[p.id] && vsel[p.id] !== "__REQUIRED__" ? vsel[p.id] : undefined;
-                    const comboGone = (tracked && !!selColor && !colorReq && !!sel && sel !== "__REQUIRED__" && leftOf(selColor, sel) <= 0) || (logoT && (!hasVar || !!chosenVar) && logoLeft(p.id, chosenVar) <= 0);
+                    const selStock = sv ? stockOfVar(p, chosenVar) : undefined;
+                    const comboGone = (sv && !!selStock && !!sel && sel !== "__REQUIRED__" && leftOf(selStock, sel) <= 0) || (tracked && !!selColor && !colorReq && !!sel && sel !== "__REQUIRED__" && leftOf(selColor, sel) <= 0) || (logoT && (!hasVar || !!chosenVar) && logoLeft(p.id, chosenVar) <= 0);
                     return (
                       <motion.div key={p.id} layout
                         initial={{opacity:0,scale:0.95}} animate={{opacity:1,scale:1}} exit={{opacity:0,scale:0.95}}
@@ -431,10 +436,11 @@ export default function MerchPage() {
                               </div>
                               <div className="flex flex-wrap gap-1">
                                 {p.variants!.map(v => {
-                                  const vgone = false;
+                                  const vsid = sv ? stockOfVar(p, v.color) : undefined;
+                                  const vgone = !!vsid && colorLeft(vsid) <= 0;
                                   return (
                                     <button key={v.color} disabled={vgone} title={vgone ? "Not available" : v.label}
-                                      onClick={() => { setVsel(x => ({ ...x, [p.id]: v.color })); }}
+                                      onClick={() => { setVsel(x => ({ ...x, [p.id]: v.color })); if (vsid && sel && sel !== "__REQUIRED__" && leftOf(vsid, sel) <= 0) setSizes(s => { const n = {...s}; delete n[p.id]; return n; }); }}
                                       className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition-all ${
                                         vgone ? "border-white/10 text-gray-600 line-through cursor-not-allowed"
                                           : vsel[p.id] === v.color ? "bg-blue-600 border-blue-500 text-white" : "border-white/20 text-gray-400 hover:border-blue-400 hover:text-white"
@@ -473,9 +479,9 @@ export default function MerchPage() {
                               {req ? "⚠ Please select a size" : "Size"}
                             </div>
                             <div className="flex flex-wrap gap-1">
-                              {(tracked ? HOODIE_SIZES : SIZES).map(sz => {
+                              {((tracked || sv) ? HOODIE_SIZES : SIZES).map(sz => {
                                 const gone = (tracked && (selColor && selColor !== "__REQUIRED__" ? leftOf(selColor, sz) <= 0 : sizeLeftAny(sz) <= 0))
-                                  ;
+                                  || (sv && (selStock ? leftOf(selStock, sz) <= 0 : p.variants!.every(v => { const sid = stockOfVar(p, v.color); return !sid || leftOf(sid, sz) <= 0; })));
                                 return (
                                   <button key={sz} disabled={gone} title={gone ? "Not available" : sz} onClick={() => setSizes(s => ({...s,[p.id]:sz}))}
                                     className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold border transition-all ${

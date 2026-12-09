@@ -1369,7 +1369,8 @@ function PagesTab({ adminKey }: { adminKey: string }) {
   const [editCoach,     setEditCoach]     = useState<{ type:"youth"|"hs"; coach:Coach|null }>({ type:"youth", coach:null });
   const [editMerchProd, setEditMerchProd] = useState<MerchProduct | null>(null);
   const [logoChoices, setLogoChoices] = useState<{ id: string; label: string }[]>([]);
-  useEffect(() => { if (!editMerchProd) return; fetch("/api/merch-stock", { cache: "no-store" }).then(r => r.json()).then(d => setLogoChoices((d?.rows ?? []).filter((r: { logo?: boolean }) => r.logo))).catch(() => {}); }, [editMerchProd]);
+  const [stockChoices, setStockChoices] = useState<{ id: string; label: string }[]>([]);
+  useEffect(() => { if (!editMerchProd) return; fetch("/api/merch-stock", { cache: "no-store" }).then(r => r.json()).then(d => { setLogoChoices((d?.rows ?? []).filter((r: { logo?: boolean }) => r.logo)); setStockChoices((d?.rows ?? []).filter((r: { logo?: boolean; label?: string }) => !r.logo && /hood/i.test(r.label || ""))); }).catch(() => {}); }, [editMerchProd]);
   const [editVideo,     setEditVideo]     = useState<VideoItem | null>(null);
 
   useEffect(() => { fetch(`/api/content`).then(r=>r.json()).then(setContent); }, []);
@@ -2194,6 +2195,16 @@ function PagesTab({ adminKey }: { adminKey: string }) {
                     <button type="button" onClick={() => setEditMerchProd(p => p ? {...p, variants:(p.variants||[]).filter((_,xi) => xi!==vi)} : p)}
                       className="px-3 py-2 rounded-lg border border-red-500/40 text-red-400 hover:bg-red-500/10 text-xs font-bold">Remove</button>
                   </div>
+                  {stockChoices.length > 0 && (
+                    <div>
+                      <label className="block text-gray-400 text-xs font-semibold mb-1">Count from inventory (hoodies)</label>
+                      <select value={v.stockId || ""} onChange={e => { const val = e.target.value; setEditMerchProd(p => p ? {...p, variants:(p.variants||[]).map((x,xi) => xi===vi ? {...x, stockId: val || undefined} : x)} : p); }}
+                        className="w-full px-3 py-2 rounded-lg bg-gray-800 border border-white/15 text-white text-sm focus:outline-none focus:border-blue-500">
+                        <option value="">No inventory limit</option>
+                        {stockChoices.map(r => <option key={r.id} value={r.id}>{r.label}</option>)}
+                      </select>
+                    </div>
+                  )}
                   <ImageField label="Picture in this color" value={v.imageUrl} onChange={url => setEditMerchProd(p => p ? {...p, variants:(p.variants||[]).map((x,xi) => xi===vi ? {...x, imageUrl:url} : x)} : p)} adminKey={adminKey} />
                 </div>
               ))}
@@ -2212,7 +2223,7 @@ function PagesTab({ adminKey }: { adminKey: string }) {
               <button onClick={() => {
                 if (!editMerchProd.name) return;
                 const vlist = (editMerchProd.variants || []).filter(v => v.label.trim() && v.imageUrl)
-                  .map(v => ({ color: v.label.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "color", label: v.label.trim(), imageUrl: v.imageUrl }));
+                  .map(v => ({ color: v.label.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "color", label: v.label.trim(), imageUrl: v.imageUrl, ...(v.stockId ? { stockId: v.stockId } : {}) }));
                 const prod = { ...editMerchProd, id: editMerchProd.id || makeId(), variants: vlist.length ? vlist : undefined,
                   imageUrl: editMerchProd.imageUrl || (vlist[0] ? vlist[0].imageUrl : "") };
                 const products = [...content.merch.products.filter(p => p.id !== prod.id), prod];

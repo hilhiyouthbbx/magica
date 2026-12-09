@@ -84,7 +84,8 @@ export interface MerchProduct {
   addedAt?: string;  // YYYY-MM-DD, used to sort "newest first"
   isNew?:   boolean; // shows the NEW badge and appears under the New button
   // Garment colors for this one logo/style. Picking a color swaps the picture.
-  variants?: { color: string; label: string; imageUrl: string }[];
+  // stockId (optional): id of a blank-garment row in Merch Inventory, so this color's counts limit the sale.
+  variants?: { color: string; label: string; imageUrl: string; stockId?: string }[];
   // Which logo (Merch Inventory > Logos) this item uses. Its quantity is shared by every item with the same logo.
   logoId?: string;
 }

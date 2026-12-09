@@ -1,0 +1,12 @@
+diff --git a/components/garment-preview.tsx b/components/garment-preview.tsx
+index cc7e404..47b6517 100644
+--- a/components/garment-preview.tsx
++++ b/components/garment-preview.tsx
+@@ -15,3 +15,4 @@ export function GarmentPreview({ type, color, logoUrl, logoName, logoScale }: {
+-  const sc = Math.max(0.5, Math.min(1.6, typeof logoScale === "number" ? logoScale : 1));
+-  const bw = type === "hoodie" ? 184 : 188, bh = type === "hoodie" ? 232 : 262;
+-  const cx = 200, top = type === "hoodie" ? 94 : 76;
++  // On a hoodie the print stops above the pocket (the pocket starts at y=292), so it is never bigger than its box.
++  const sc = Math.max(0.5, Math.min(type === "hoodie" ? 1 : 1.6, typeof logoScale === "number" ? logoScale : 1));
++  const bw = type === "hoodie" ? 184 : 188, bh = type === "hoodie" ? 184 : 262;
++  const cx = 200, top = type === "hoodie" ? 100 : 76;

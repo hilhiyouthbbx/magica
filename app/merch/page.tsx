@@ -11,6 +11,8 @@ import {
 import { Navbar }  from "@/components/navbar";
 import { Footer }  from "@/components/footer";
 import type { SiteContent, MerchProduct } from "@/lib/content";
+import { MerchBuilder, type BuilderAdd } from "@/components/merch-builder";
+import { DEFAULT_BUILD, buildProductId, type BuildSettings } from "@/lib/merch-build";
 import { DynamicTitle } from "@/components/dynamic-title";
 import { VoucherInput, type AppliedVoucher } from "@/components/voucher-input";
 import { saleActive, salePrice } from "@/lib/merch-sale";
@@ -85,12 +87,14 @@ export default function MerchPage() {
   const [sale, setSale] = useState<{ saleOn?: boolean; salePercent?: number; saleEnds?: string; saleLabel?: string }>({});
   const [colors, setColors] = useState<Record<string,string>>({});
   const [vsel, setVsel] = useState<Record<string,string>>({});
+  const [build, setBuild] = useState<BuildSettings>(DEFAULT_BUILD);
 
   // Load products and sale settings from the CMS
   async function loadCatalog() {
     try {
       const data: SiteContent = await (await fetch("/api/content", { cache: "no-store" })).json();
       if (data?.merch?.products?.length) setProducts(data.merch.products);
+      if (data?.merch?.build) setBuild({ ...DEFAULT_BUILD, ...data.merch.build });
       if (data?.merch) setSale({ saleOn: data.merch.saleOn, salePercent: data.merch.salePercent, saleEnds: data.merch.saleEnds, saleLabel: data.merch.saleLabel });
     } catch { /* keep what we have */ }
   }
@@ -106,6 +110,7 @@ export default function MerchPage() {
   useEffect(() => { loadStock(); }, []);
 
   const hoodieRows = (stock ?? []).filter(r => !r.logo && /hood/i.test(r.label));
+  const stockRows = (stock ?? []).filter(r => !r.logo);
   const logoRows = (stock ?? []).filter(r => r.logo);
   // A product is limited by its logo's quantity when the admin picked a logo for it and that logo is listed.
   const logoIdOf = (productId: string) => { const lid = products.find(p => p.id === productId)?.logoId; return lid && logoRows.some(r => r.id === lid) ? lid : undefined; };
@@ -124,7 +129,7 @@ export default function MerchPage() {
   const stockOfVar = (p: MerchProduct, vcolor?: string) => { const sid = p.variants?.find(v => v.color === vcolor)?.stockId; return sid && hoodieRows.some(r => r.id === sid) ? sid : undefined; };
   // How many of this color + size are still free after what is already in the cart.
   const leftOf = (rowId:string, size:string) => {
-    const row = hoodieRows.find(r => r.id === rowId);
+    const row = stockRows.find(r => r.id === rowId);
     const inCart = cart.filter(i => i.color === rowId && i.size === size).reduce((n,i) => n + i.qty, 0);
     return Math.max(0, (row?.counts[size] || 0) - inCart);
   };
@@ -256,6 +261,17 @@ export default function MerchPage() {
     });
   }
 
+  // "Design your own": one logo on one garment color + size. Stock comes from the blank-garment rows.
+  function addBuild(a: BuilderAdd) {
+    if (leftOf(a.rowId, a.size) <= 0) return;
+    const productId = buildProductId(a.logo.id, a.type);
+    setCart(prev => {
+      const ex = prev.find(i => i.productId === productId && i.size === a.size && i.color === a.rowId);
+      if (ex) return prev.map(i => (i.productId === productId && i.size === a.size && i.color === a.rowId) ? { ...i, qty: i.qty + 1 } : i);
+      return [...prev, { productId, name: `${a.logo.name} ${a.typeLabel}`, price: a.price, size: a.size, qty: 1, imageUrl: a.logo.imageUrl, color: a.rowId, colorLabel: a.colorLabel }];
+    });
+  }
+
   function updateQty(productId:string, size:string, color:string|undefined, delta:number, variant?:string) {
     if (delta > 0 && color && leftOf(color, size) <= 0) return;
     if (delta > 0 && !color && isLogoTracked(productId) && logoLeft(productId, variant) <= 0) return;
@@ -369,6 +385,10 @@ export default function MerchPage() {
                   <div className="text-emerald-300 font-black text-lg">{sale.saleLabel || "SALE"}: {sale.salePercent}% off all merchandise</div>
                   {sale.saleEnds && <div className="text-emerald-200/80 text-sm">Sale runs through {new Date(sale.saleEnds + "T12:00:00").toLocaleDateString("en-US", { month: "long", day: "numeric" })}. Prices shown already include the discount.</div>}
                 </div>
+              )}
+              {build.enabled !== false && stock && (
+                <MerchBuilder build={build} rows={stockRows} eff={eff} onSale={onSale} onAdd={addBuild}
+                  inCart={(rowId, size) => cart.filter(i => i.color === rowId && i.size === size).reduce((n, i) => n + i.qty, 0)} />
               )}
               <div className="flex flex-wrap gap-2 mb-8">
                 {CATS.map(c => (

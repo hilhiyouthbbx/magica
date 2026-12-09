@@ -635,6 +635,7 @@ import { RosterEditor } from "./roster-editor";
 import { YouthTeamsEditor } from "./youth-teams-editor";
 import { ConcessionsAdmin } from "./concessions-admin";
 import { MerchStockAdmin } from "./merch-stock-admin";
+import { DEFAULT_BUILD, type BuildSettings } from "@/lib/merch-build";
 import { saleActive } from "@/lib/merch-sale";
 import { RichEditor, plainToHtml, isHtmlEmpty } from "./rich-editor";
 import { EMAIL_THEMES, getEmailTheme } from "@/lib/email-themes";
@@ -1827,6 +1828,7 @@ function PagesTab({ adminKey }: { adminKey: string }) {
             <Plus className="w-4 h-4" /> Add Product
           </button>
         </div>
+        <BuildLogosAdmin adminKey={adminKey} build={{ ...DEFAULT_BUILD, ...(m.build || {}) }} onChange={b => setContent(p => p ? { ...p, merch: { ...p.merch, build: b } } : p)} />
         <div className="flex justify-end mt-2"><SaveBtn k="merch" save={save} saving={saving} saved={saved} /></div>
       </Section>
 
@@ -2546,6 +2548,72 @@ function EmailBlastModal({ adminKey, allContacts, initialSource, onClose }: {
 // ─────────────────────────────────────────────────────────────────────────────
 // Main admin page
 // ─────────────────────────────────────────────────────────────────────────────
+// "Design your own" merch: the logos buyers can put on a hoodie / long sleeve / short sleeve, and the three prices.
+function BuildLogosAdmin({ build, onChange, adminKey }: { build: BuildSettings; onChange: (b: BuildSettings) => void; adminKey: string }) {
+  const [busy, setBusy] = useState("");
+  const set = (patch: Partial<BuildSettings>) => onChange({ ...build, ...patch });
+  const setLogo = (id: string, patch: Partial<BuildSettings["logos"][number]>) => set({ logos: build.logos.map(l => l.id === id ? { ...l, ...patch } : l) });
+  async function addMany(files: FileList | null) {
+    if (!files || files.length === 0) return;
+    const added: BuildSettings["logos"] = [];
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      setBusy(`Uploading ${i + 1} of ${files.length}...`);
+      try {
+        const fd = new FormData(); fd.append("file", f);
+        const r = await fetch(`/api/upload?key=${encodeURIComponent(adminKey)}`, { method: "POST", body: fd });
+        const d = await r.json();
+        if (d.url) added.push({ id: makeId(), name: f.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim().slice(0, 60) || "Logo", imageUrl: d.url });
+      } catch { /* skip this file */ }
+    }
+    setBusy(added.length < files.length ? `${added.length} of ${files.length} uploaded. Try the others again.` : "");
+    if (added.length) onChange({ ...build, logos: [...build.logos, ...added] });
+  }
+  const num = "w-full px-3 py-2.5 rounded-xl bg-white/5 border border-white/15 text-white text-sm focus:outline-none focus:border-blue-500";
+  return (
+    <div className="rounded-xl border border-blue-500/30 bg-blue-500/5 p-4 space-y-4 mt-4">
+      <Toggle label="Design Your Own is ON" desc="Shows a section at the top of the merch page where buyers pick a logo, a garment and a color, with a picture of how it looks. Colors and sizes come from Merch Inventory." checked={build.enabled !== false} onChange={v => set({ enabled: v })} />
+      <div className="grid sm:grid-cols-3 gap-3">
+        {([["Hoodie price", "hoodiePrice"], ["Long sleeve price", "longPrice"], ["Short sleeve price", "shortPrice"]] as const).map(([label, k]) => (
+          <div key={k}>
+            <label className="block text-gray-400 text-xs font-semibold mb-1">{label} ($)</label>
+            <input type="number" min="0" step="1" value={build[k]} onChange={e => set({ [k]: Math.max(0, Number(e.target.value) || 0) } as Partial<BuildSettings>)} className={num} />
+          </div>
+        ))}
+      </div>
+      <div>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <div>
+            <div className="text-gray-200 text-sm font-bold">Logos ({build.logos.length})</div>
+            <p className="text-gray-500 text-xs">Use PNG files with a clear background so the logo sits on the shirt. The file name becomes the logo name; you can rename it.</p>
+          </div>
+          <label className="px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold cursor-pointer">
+            + Upload logos (choose many)
+            <input type="file" accept="image/*" multiple className="hidden" onChange={e => { addMany(e.target.files); e.target.value = ""; }} />
+          </label>
+        </div>
+        {busy && <p className="text-amber-300 text-xs mb-2">{busy}</p>}
+        <div className="grid sm:grid-cols-2 gap-3">
+          {build.logos.map(l => (
+            <div key={l.id} className={`rounded-xl border p-3 flex items-center gap-3 ${l.hidden ? "border-white/5 opacity-60" : "border-white/10"}`}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={l.imageUrl} alt={l.name} className="w-16 h-16 object-contain rounded-lg bg-white/90 flex-shrink-0" />
+              <div className="flex-1 min-w-0 space-y-1.5">
+                <input value={l.name} onChange={e => setLogo(l.id, { name: e.target.value })} aria-label="Logo name" className={num} />
+                <div className="flex items-center gap-3 text-xs">
+                  <label className="flex items-center gap-1.5 text-gray-300 cursor-pointer"><input type="checkbox" checked={!!l.hidden} onChange={e => setLogo(l.id, { hidden: e.target.checked })} /> Hide</label>
+                  <button type="button" onClick={() => { if (confirm(`Remove "${l.name}"?`)) set({ logos: build.logos.filter(x => x.id !== l.id) }); }} className="text-red-300 hover:text-red-200">Remove</button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+        {build.logos.length === 0 && <p className="text-gray-600 text-xs text-center py-3">No logos yet. Upload some, then press Save.</p>}
+      </div>
+    </div>
+  );
+}
+
 export default function AdminPage() {
   const [authed,   setAuthed]   = useState(false);
   const [password, setPassword] = useState("");

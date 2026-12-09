@@ -81,7 +81,7 @@ export function shortfall(stock: MerchStock, lines: StockLine[]): string | null 
     const row = stock.rows.find(r => r.id === l.color);
     if (!row) { if (l.strict) return `${l.label || "item"}`; continue; }
     if (row.logo) { if ((row.qty || 0) < l.qty) return `${l.label || row.label || "item"}`; continue; }
-    if ((row.counts[l.size] || 0) < l.qty) return `${row.label.replace(/\s*hoodies?\s*$/i, "").trim() || row.label} hoodie in size ${l.size}`;
+    if ((row.counts[l.size] || 0) < l.qty) return /hood/i.test(row.label) ? `${row.label.replace(/\s*hoodies?\s*$/i, "").trim() || row.label} hoodie in size ${l.size}` : `${row.label} in size ${l.size}`;
   }
   return null;
 }

@@ -266,6 +266,7 @@ export interface SiteContent {
     salePercent:      number;
     saleEnds:         string;  // last day of the sale, YYYY-MM-DD
     saleLabel:        string;  // e.g. "Holiday Sale"
+    build?:           import("./merch-build").BuildSettings; // "Design your own": logos + garment prices
   };
 }
 

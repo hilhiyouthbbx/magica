@@ -5,6 +5,7 @@ import { getMerchStock, shortfall, takeStock, logoStockLines } from "@/lib/merch
 import { validateVoucher, redeemVoucher } from "@/lib/vouchers";
 import { getContent } from "@/lib/content";
 import { saleActive, salePrice } from "@/lib/merch-sale";
+import { DEFAULT_BUILD, BUILD_TYPES, buildPrice, parseBuildId, rowType } from "@/lib/merch-build";
 
 const SQ_BASE =
   process.env.SQUARE_ENVIRONMENT === "production"
@@ -41,7 +42,26 @@ export async function POST(req: NextRequest) {
     const catalog = new Map(content.merch.products.map(p => [p.id, p]));
     const saleOn = saleActive(content.merch);
     let subtotal = 0;
-    for (const i of cart as Array<{ productId?: unknown; qty?: unknown; price?: number }>) {
+    const build = { ...DEFAULT_BUILD, ...(content.merch.build || {}) };
+    let stockPre: Awaited<ReturnType<typeof getMerchStock>> | null = null;
+    try { stockPre = await getMerchStock(); } catch { /* handled below */ }
+    for (const i of cart as Array<{ productId?: unknown; qty?: unknown; price?: number; name?: string; color?: unknown }>) {
+      // "Design your own" items: logo, garment type and price come from the server; the color row must match the garment type.
+      const bid = parseBuildId(String(i.productId || ""));
+      if (bid) {
+        const bqty = Math.floor(Number(i.qty) || 0);
+        const logo = build.enabled !== false ? build.logos.find(l => l.id === bid.logoId && !l.hidden) : undefined;
+        const row = stockPre?.rows.find(r => !r.logo && r.id === String(i.color || ""));
+        if (!logo || bqty < 1 || bqty > 50 || !row || rowType(row.label) !== bid.type) {
+          return NextResponse.json({ success: false, error: "Your cart is out of date. Please refresh the page and try again.", refresh: true }, { status: 409 });
+        }
+        const base = buildPrice(build, bid.type);
+        const bunit = saleOn ? salePrice(base, content.merch.salePercent) : base;
+        i.price = bunit;
+        i.name = `${logo.name} ${BUILD_TYPES.find(t => t.key === bid.type)!.label}`;
+        subtotal += bunit * bqty;
+        continue;
+      }
       const prod = catalog.get(String(i.productId || ""));
       const qty = Math.floor(Number(i.qty) || 0);
       if (!prod || qty < 1 || qty > 50) {

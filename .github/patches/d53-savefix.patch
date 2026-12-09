@@ -1,0 +1,61 @@
+diff --git a/app/admin/page.tsx b/app/admin/page.tsx
+index 5f1d674..7379913 100644
+--- a/app/admin/page.tsx
++++ b/app/admin/page.tsx
+@@ -1377 +1377 @@ function PagesTab({ adminKey }: { adminKey: string }) {
+-  useEffect(() => { fetch(`/api/content`).then(r=>r.json()).then(setContent); }, []);
++  useEffect(() => { fetch(`/api/content`, { cache: "no-store" }).then(r=>r.json()).then(setContent); }, []);
+@@ -1379 +1379 @@ function PagesTab({ adminKey }: { adminKey: string }) {
+-  async function save(key: string, patch: Partial<SiteContent>) {
++  async function save(key: string, patchIn: Partial<SiteContent>) {
+@@ -1380,0 +1381,2 @@ function PagesTab({ adminKey }: { adminKey: string }) {
++    // A section's Save button passes no patch: save that whole section as it is on screen.
++    const patch: Partial<SiteContent> = Object.keys(patchIn).length > 0 ? patchIn : (key in content ? ({ [key]: (content as unknown as Record<string, unknown>)[key] } as Partial<SiteContent>) : {});
+@@ -1383,2 +1385,13 @@ function PagesTab({ adminKey }: { adminKey: string }) {
+-    await fetch(`/api/content?key=${adminKey}`, { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(patch) });
+-    setContent(updated);
++    const _expect: Record<string, number> = {};
++    for (const k of Object.keys(patch)) _expect[k] = content._rev?.[k] ?? 0;
++    const res = await fetch(`/api/content?key=${adminKey}`, { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ ...patch, _expect }) });
++    if (res.status === 409) {
++      setSaving(null);
++      alert("NOT saved: this page is out of date because the site was changed from another window, tab or device. The page will reload with the latest version. Please make your change again.");
++      window.location.reload();
++      return;
++    }
++    if (!res.ok) { setSaving(null); alert("Could not save. Please try again."); return; }
++    let rev = content._rev;
++    try { rev = (await res.json()).rev ?? rev; } catch { /* keep */ }
++    setContent({ ...updated, _rev: rev });
+diff --git a/app/api/content/route.ts b/app/api/content/route.ts
+index 82e160d..8de4397 100644
+--- a/app/api/content/route.ts
++++ b/app/api/content/route.ts
+@@ -15,0 +16,2 @@ export async function POST(req: NextRequest) {
++  const expect = (body._expect && typeof body._expect === "object" ? body._expect : null) as Record<string, unknown> | null;
++  delete body._expect;
+@@ -21,0 +24,10 @@ export async function POST(req: NextRequest) {
++  // Stale-page guard: the admin says which version of each section it loaded. If someone saved that section since
++  // (another tab, phone or computer), refuse, so old data never overwrites newer changes.
++  const revs: Record<string, number> = { ...((current._rev as Record<string, number> | undefined) ?? {}) };
++  const keys = Object.keys(body);
++  const stale = () => NextResponse.json({ error: "stale", message: "This page is out of date: the site was changed from another window or device. Reload and try again." }, { status: 409 });
++  if (!expect && (keys.includes("merch") || keys.length > 3)) return stale();
++  for (const k of keys) {
++    if (expect && typeof expect[k] === "number" && expect[k] !== (revs[k] ?? 0)) return stale();
++  }
++  for (const k of keys) revs[k] = (revs[k] ?? 0) + 1;
+@@ -22,0 +35 @@ export async function POST(req: NextRequest) {
++  next._rev = revs;
+@@ -24 +37 @@ export async function POST(req: NextRequest) {
+-  return NextResponse.json({ success: true });
++  return NextResponse.json({ success: true, rev: revs });
+diff --git a/lib/content.ts b/lib/content.ts
+index 3bc2fba..6eee685 100644
+--- a/lib/content.ts
++++ b/lib/content.ts
+@@ -127,0 +128,2 @@ export interface SiteContent {
++  /** How many times each section has been saved. The admin sends the number it loaded, so a page that is out of date cannot overwrite newer changes. */
++  _rev?: Record<string, number>;
+@@ -570,0 +573 @@ function mergeContent(saved: Partial<SiteContent>): SiteContent {
++    _rev: saved._rev ?? {},

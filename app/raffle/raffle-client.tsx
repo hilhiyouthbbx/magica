@@ -9,8 +9,8 @@ import {
 import { VoucherInput, type AppliedVoucher } from "@/components/voucher-input";
 
 // Card/Square not used here — PayPal and Venmo only, same as tryout registration.
-// The old link here (4TKZ7WGKJFMG8) is the $310 tryout registration, so it was removed. Put the $20 RAFFLE TICKETS PayPal link here to turn PayPal back on.
-const PAYPAL_LINK   = "";
+// $20 "RAFFLE TICKETS" PayPal link (fixed price, one ticket per payment). Do not use the tryout link here: it is $310.
+const PAYPAL_LINK   = "https://www.paypal.com/ncp/payment/EZKVGL5CAWYTE";
 const VENMO_HANDLE   = "@hilhiyouthbbx";
 const TICKET_PRICE   = 20;
 const DRAWING_DATE    = "December 21, 2026";
@@ -111,10 +111,13 @@ export function RaffleClient() {
             <div className="bg-amber-500/10 border border-amber-400/40 rounded-xl p-4 mb-6 text-left space-y-3">
               <p className="text-amber-200 text-sm font-semibold">One more step: your tickets are saved, and they count once your ${owed.toFixed(2)} payment arrives.</p>
               {owedMethod === "paypal" ? (
+                <>
                 <a href={PAYPAL_LINK} target="_blank" rel="noopener noreferrer"
                   className="block w-full text-center py-3 bg-[#ffc439] hover:brightness-95 text-[#003087] font-black rounded-xl transition-all">
-                  Pay ${owed.toFixed(2)} with PayPal &#8599;
+                  Pay $20 with PayPal &#8599;
                 </a>
+                {ticketNumbers.length > 1 && <p className="text-amber-200 text-xs text-center">This PayPal link is $20 for one ticket. For your {ticketNumbers.length} tickets, pay it {ticketNumbers.length} times (${owed.toFixed(2)} in total), or choose Venmo to pay once.</p>}
+                </>
               ) : (
                 <div className="text-center">
                   <p className="text-gray-300 text-sm">Send <strong className="text-white">${owed.toFixed(2)}</strong> via Venmo to</p>

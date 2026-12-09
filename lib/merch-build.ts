@@ -10,7 +10,7 @@ export const BUILD_TYPES: { key: BuildType; label: string }[] = [
   { key: "short",  label: "Short Sleeve" },
 ];
 
-export interface BuildLogo { id: string; name: string; imageUrl: string; hidden?: boolean }
+export interface BuildLogo { id: string; name: string; imageUrl: string; hidden?: boolean; scale?: number /* size on the shirt, 1 = normal */ }
 export interface BuildSettings { enabled: boolean; hoodiePrice: number; longPrice: number; shortPrice: number; logos: BuildLogo[] }
 
 export const DEFAULT_BUILD: BuildSettings = { enabled: true, hoodiePrice: 30, longPrice: 25, shortPrice: 20, logos: [] };

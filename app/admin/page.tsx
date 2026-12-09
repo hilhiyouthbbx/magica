@@ -2620,6 +2620,10 @@ function BuildLogosAdmin({ build, onChange, adminKey }: { build: BuildSettings; 
               <img src={l.imageUrl} alt={l.name} className="w-16 h-16 object-contain rounded-lg bg-white/90 flex-shrink-0" />
               <div className="flex-1 min-w-0 space-y-1.5">
                 <input value={l.name} onChange={e => setLogo(l.id, { name: e.target.value })} aria-label="Logo name" className={num} />
+                <label className="flex items-center gap-2 text-[11px] text-gray-400">Size on shirt
+                  <input type="range" min="0.6" max="1.4" step="0.05" value={l.scale ?? 1} onChange={e => setLogo(l.id, { scale: Number(e.target.value) })} className="flex-1" />
+                  <span className="w-9 text-right text-gray-300">{Math.round((l.scale ?? 1) * 100)}%</span>
+                </label>
                 <div className="flex items-center gap-3 text-xs">
                   <label className="flex items-center gap-1.5 text-gray-300 cursor-pointer"><input type="checkbox" checked={!!l.hidden} onChange={e => setLogo(l.id, { hidden: e.target.checked })} /> Hide</label>
                   <button type="button" onClick={() => { if (confirm(`Remove "${l.name}"?`)) set({ logos: build.logos.filter(x => x.id !== l.id) }); }} className="text-red-300 hover:text-red-200">Remove</button>

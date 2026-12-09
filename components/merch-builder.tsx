@@ -58,7 +58,7 @@ export function MerchBuilder({ build, rows, inCart, eff, onSale, onAdd }: {
       <p className="text-gray-400 text-sm mb-5">Pick a logo, a garment and a color. The picture shows how it will look.</p>
       <div className="grid md:grid-cols-[minmax(0,320px)_1fr] gap-6">
         <div className="rounded-2xl bg-white/95 p-4 aspect-square flex items-center justify-center">
-          <GarmentPreview type={type} color={hex} logoUrl={logo?.imageUrl} logoName={logo?.name} />
+          <GarmentPreview type={type} color={hex} logoUrl={logo?.imageUrl} logoName={logo?.name} logoScale={logo?.scale} />
         </div>
         <div className="space-y-4 min-w-0">
           <div>

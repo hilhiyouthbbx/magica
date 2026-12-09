@@ -9,13 +9,15 @@ const BODY: Record<BuildType, string> = {
   hoodie: "M135 52 Q200 88 265 52 L338 78 L380 336 L330 350 L302 170 L304 396 L96 396 L98 170 L70 350 L20 336 L62 78 Z",
 };
 
-export function GarmentPreview({ type, color, logoUrl, logoName }: { type: BuildType; color: string; logoUrl?: string; logoName?: string }) {
+export function GarmentPreview({ type, color, logoUrl, logoName, logoScale }: { type: BuildType; color: string; logoUrl?: string; logoName?: string; logoScale?: number }) {
   const id = `g${type}`;
   // The logo fills most of the chest, like a full-size print: a little narrower than the body, and taller on tees.
-  const lx = type === "hoodie" ? 112 : 104;
-  const ly = type === "hoodie" ? 104 : 86;
-  const lw = type === "hoodie" ? 176 : 192;
-  const lh = type === "hoodie" ? 184 : 214;
+  const sc = Math.max(0.5, Math.min(1.6, typeof logoScale === "number" ? logoScale : 1));
+  const bw = type === "hoodie" ? 184 : 188, bh = type === "hoodie" ? 232 : 262;
+  const cx = 200, top = type === "hoodie" ? 94 : 76;
+  const lw = bw * sc, lh = bh * sc;
+  const lx = cx - lw / 2;
+  const ly = top + (bh - lh) / 2;
   return (
     <svg viewBox="0 -18 400 430" className="w-full h-full" role="img" aria-label={`${type} preview${logoName ? ` with ${logoName}` : ""}`}>
       <defs>

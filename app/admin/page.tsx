@@ -1374,14 +1374,27 @@ function PagesTab({ adminKey }: { adminKey: string }) {
   useEffect(() => { if (!editMerchProd) return; fetch("/api/merch-stock", { cache: "no-store" }).then(r => r.json()).then(d => { setLogoChoices((d?.rows ?? []).filter((r: { logo?: boolean }) => r.logo)); setStockChoices((d?.rows ?? []).filter((r: { logo?: boolean; label?: string }) => !r.logo && /hood/i.test(r.label || ""))); }).catch(() => {}); }, [editMerchProd]);
   const [editVideo,     setEditVideo]     = useState<VideoItem | null>(null);
 
-  useEffect(() => { fetch(`/api/content`).then(r=>r.json()).then(setContent); }, []);
+  useEffect(() => { fetch(`/api/content`, { cache: "no-store" }).then(r=>r.json()).then(setContent); }, []);
 
-  async function save(key: string, patch: Partial<SiteContent>) {
+  async function save(key: string, patchIn: Partial<SiteContent>) {
     if (!content) return;
+    // A section's Save button passes no patch: save that whole section as it is on screen.
+    const patch: Partial<SiteContent> = Object.keys(patchIn).length > 0 ? patchIn : (key in content ? ({ [key]: (content as unknown as Record<string, unknown>)[key] } as Partial<SiteContent>) : {});
     setSaving(key);
     const updated = { ...content, ...patch };
-    await fetch(`/api/content?key=${adminKey}`, { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(patch) });
-    setContent(updated);
+    const _expect: Record<string, number> = {};
+    for (const k of Object.keys(patch)) _expect[k] = content._rev?.[k] ?? 0;
+    const res = await fetch(`/api/content?key=${adminKey}`, { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ ...patch, _expect }) });
+    if (res.status === 409) {
+      setSaving(null);
+      alert("NOT saved: this page is out of date because the site was changed from another window, tab or device. The page will reload with the latest version. Please make your change again.");
+      window.location.reload();
+      return;
+    }
+    if (!res.ok) { setSaving(null); alert("Could not save. Please try again."); return; }
+    let rev = content._rev;
+    try { rev = (await res.json()).rev ?? rev; } catch { /* keep */ }
+    setContent({ ...updated, _rev: rev });
     setSaving(null); setSaved(key); setTimeout(()=>setSaved(null), 2500);
   }
 

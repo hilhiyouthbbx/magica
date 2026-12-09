@@ -125,6 +125,8 @@ export interface TryoutSession {
 }
 
 export interface SiteContent {
+  /** How many times each section has been saved. The admin sends the number it loaded, so a page that is out of date cannot overwrite newer changes. */
+  _rev?: Record<string, number>;
   /* ── Page Titles ── */
   pageTitles: {
     home:         string;
@@ -568,6 +570,7 @@ function makeId() { return `${Date.now()}-${Math.random().toString(36).slice(2,6
 // ── Merge saved data with defaults ─────────────────────────────────────────────────
 function mergeContent(saved: Partial<SiteContent>): SiteContent {
   return {
+    _rev: saved._rev ?? {},
     pageTitles:   { ...DEFAULTS.pageTitles,   ...(saved.pageTitles ?? {}) },
     navbar:       { ...DEFAULTS.navbar,       ...saved.navbar },
     home: {

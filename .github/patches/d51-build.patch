@@ -1,0 +1,399 @@
+diff --git a/app/admin/page.tsx b/app/admin/page.tsx
+index dd56a85..14b67c9 100644
+--- a/app/admin/page.tsx
++++ b/app/admin/page.tsx
+@@ -637,0 +638 @@ import { MerchStockAdmin } from "./merch-stock-admin";
++import { DEFAULT_BUILD, type BuildSettings } from "@/lib/merch-build";
+@@ -1829,0 +1831 @@ function PagesTab({ adminKey }: { adminKey: string }) {
++        <BuildLogosAdmin adminKey={adminKey} build={{ ...DEFAULT_BUILD, ...(m.build || {}) }} onChange={b => setContent(p => p ? { ...p, merch: { ...p.merch, build: b } } : p)} />
+@@ -2548,0 +2551,66 @@ function EmailBlastModal({ adminKey, allContacts, initialSource, onClose }: {
++// "Design your own" merch: the logos buyers can put on a hoodie / long sleeve / short sleeve, and the three prices.
++function BuildLogosAdmin({ build, onChange, adminKey }: { build: BuildSettings; onChange: (b: BuildSettings) => void; adminKey: string }) {
++  const [busy, setBusy] = useState("");
++  const set = (patch: Partial<BuildSettings>) => onChange({ ...build, ...patch });
++  const setLogo = (id: string, patch: Partial<BuildSettings["logos"][number]>) => set({ logos: build.logos.map(l => l.id === id ? { ...l, ...patch } : l) });
++  async function addMany(files: FileList | null) {
++    if (!files || files.length === 0) return;
++    const added: BuildSettings["logos"] = [];
++    for (let i = 0; i < files.length; i++) {
++      const f = files[i];
++      setBusy(`Uploading ${i + 1} of ${files.length}...`);
++      try {
++        const fd = new FormData(); fd.append("file", f);
++        const r = await fetch(`/api/upload?key=${encodeURIComponent(adminKey)}`, { method: "POST", body: fd });
++        const d = await r.json();
++        if (d.url) added.push({ id: makeId(), name: f.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim().slice(0, 60) || "Logo", imageUrl: d.url });
++      } catch { /* skip this file */ }
++    }
++    setBusy(added.length < files.length ? `${added.length} of ${files.length} uploaded. Try the others again.` : "");
++    if (added.length) onChange({ ...build, logos: [...build.logos, ...added] });
++  }
++  const num = "w-full px-3 py-2.5 rounded-xl bg-white/5 border border-white/15 text-white text-sm focus:outline-none focus:border-blue-500";
++  return (
++    <div className="rounded-xl border border-blue-500/30 bg-blue-500/5 p-4 space-y-4 mt-4">
++      <Toggle label="Design Your Own is ON" desc="Shows a section at the top of the merch page where buyers pick a logo, a garment and a color, with a picture of how it looks. Colors and sizes come from Merch Inventory." checked={build.enabled !== false} onChange={v => set({ enabled: v })} />
++      <div className="grid sm:grid-cols-3 gap-3">
++        {([["Hoodie price", "hoodiePrice"], ["Long sleeve price", "longPrice"], ["Short sleeve price", "shortPrice"]] as const).map(([label, k]) => (
++          <div key={k}>
++            <label className="block text-gray-400 text-xs font-semibold mb-1">{label} ($)</label>
++            <input type="number" min="0" step="1" value={build[k]} onChange={e => set({ [k]: Math.max(0, Number(e.target.value) || 0) } as Partial<BuildSettings>)} className={num} />
++          </div>
++        ))}
++      </div>
++      <div>
++        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
++          <div>
++            <div className="text-gray-200 text-sm font-bold">Logos ({build.logos.length})</div>
++            <p className="text-gray-500 text-xs">Use PNG files with a clear background so the logo sits on the shirt. The file name becomes the logo name; you can rename it.</p>
++          </div>
++          <label className="px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold cursor-pointer">
++            + Upload logos (choose many)
++            <input type="file" accept="image/*" multiple className="hidden" onChange={e => { addMany(e.target.files); e.target.value = ""; }} />
++          </label>
++        </div>
++        {busy && <p className="text-amber-300 text-xs mb-2">{busy}</p>}
++        <div className="grid sm:grid-cols-2 gap-3">
++          {build.logos.map(l => (
++            <div key={l.id} className={`rounded-xl border p-3 flex items-center gap-3 ${l.hidden ? "border-white/5 opacity-60" : "border-white/10"}`}>
++              {/* eslint-disable-next-line @next/next/no-img-element */}
++              <img src={l.imageUrl} alt={l.name} className="w-16 h-16 object-contain rounded-lg bg-white/90 flex-shrink-0" />
++              <div className="flex-1 min-w-0 space-y-1.5">
++                <input value={l.name} onChange={e => setLogo(l.id, { name: e.target.value })} aria-label="Logo name" className={num} />
++                <div className="flex items-center gap-3 text-xs">
++                  <label className="flex items-center gap-1.5 text-gray-300 cursor-pointer"><input type="checkbox" checked={!!l.hidden} onChange={e => setLogo(l.id, { hidden: e.target.checked })} /> Hide</label>
++                  <button type="button" onClick={() => { if (confirm(`Remove "${l.name}"?`)) set({ logos: build.logos.filter(x => x.id !== l.id) }); }} className="text-red-300 hover:text-red-200">Remove</button>
++                </div>
++              </div>
++            </div>
++          ))}
++        </div>
++        {build.logos.length === 0 && <p className="text-gray-600 text-xs text-center py-3">No logos yet. Upload some, then press Save.</p>}
++      </div>
++    </div>
++  );
++}
++
+diff --git a/app/api/square-payment/route.ts b/app/api/square-payment/route.ts
+index 11b43de..687f0bc 100644
+--- a/app/api/square-payment/route.ts
++++ b/app/api/square-payment/route.ts
+@@ -7,0 +8 @@ import { saleActive, salePrice } from "@/lib/merch-sale";
++import { DEFAULT_BUILD, BUILD_TYPES, buildPrice, parseBuildId, rowType } from "@/lib/merch-build";
+@@ -44 +45,20 @@ export async function POST(req: NextRequest) {
+-    for (const i of cart as Array<{ productId?: unknown; qty?: unknown; price?: number }>) {
++    const build = { ...DEFAULT_BUILD, ...(content.merch.build || {}) };
++    let stockPre: Awaited<ReturnType<typeof getMerchStock>> | null = null;
++    try { stockPre = await getMerchStock(); } catch { /* handled below */ }
++    for (const i of cart as Array<{ productId?: unknown; qty?: unknown; price?: number; name?: string; color?: unknown }>) {
++      // "Design your own" items: logo, garment type and price come from the server; the color row must match the garment type.
++      const bid = parseBuildId(String(i.productId || ""));
++      if (bid) {
++        const bqty = Math.floor(Number(i.qty) || 0);
++        const logo = build.enabled !== false ? build.logos.find(l => l.id === bid.logoId && !l.hidden) : undefined;
++        const row = stockPre?.rows.find(r => !r.logo && r.id === String(i.color || ""));
++        if (!logo || bqty < 1 || bqty > 50 || !row || rowType(row.label) !== bid.type) {
++          return NextResponse.json({ success: false, error: "Your cart is out of date. Please refresh the page and try again.", refresh: true }, { status: 409 });
++        }
++        const base = buildPrice(build, bid.type);
++        const bunit = saleOn ? salePrice(base, content.merch.salePercent) : base;
++        i.price = bunit;
++        i.name = `${logo.name} ${BUILD_TYPES.find(t => t.key === bid.type)!.label}`;
++        subtotal += bunit * bqty;
++        continue;
++      }
+diff --git a/app/merch/page.tsx b/app/merch/page.tsx
+index 557c8c7..7a98b2e 100644
+--- a/app/merch/page.tsx
++++ b/app/merch/page.tsx
+@@ -13,0 +14,2 @@ import type { SiteContent, MerchProduct } from "@/lib/content";
++import { MerchBuilder, type BuilderAdd } from "@/components/merch-builder";
++import { DEFAULT_BUILD, buildProductId, type BuildSettings } from "@/lib/merch-build";
+@@ -87,0 +90 @@ export default function MerchPage() {
++  const [build, setBuild] = useState<BuildSettings>(DEFAULT_BUILD);
+@@ -93,0 +97 @@ export default function MerchPage() {
++      if (data?.merch?.build) setBuild({ ...DEFAULT_BUILD, ...data.merch.build });
+@@ -108,0 +113 @@ export default function MerchPage() {
++  const stockRows = (stock ?? []).filter(r => !r.logo);
+@@ -127 +132 @@ export default function MerchPage() {
+-    const row = hoodieRows.find(r => r.id === rowId);
++    const row = stockRows.find(r => r.id === rowId);
+@@ -258,0 +264,11 @@ export default function MerchPage() {
++  // "Design your own": one logo on one garment color + size. Stock comes from the blank-garment rows.
++  function addBuild(a: BuilderAdd) {
++    if (leftOf(a.rowId, a.size) <= 0) return;
++    const productId = buildProductId(a.logo.id, a.type);
++    setCart(prev => {
++      const ex = prev.find(i => i.productId === productId && i.size === a.size && i.color === a.rowId);
++      if (ex) return prev.map(i => (i.productId === productId && i.size === a.size && i.color === a.rowId) ? { ...i, qty: i.qty + 1 } : i);
++      return [...prev, { productId, name: `${a.logo.name} ${a.typeLabel}`, price: a.price, size: a.size, qty: 1, imageUrl: a.logo.imageUrl, color: a.rowId, colorLabel: a.colorLabel }];
++    });
++  }
++
+@@ -372,0 +389,4 @@ export default function MerchPage() {
++              {build.enabled !== false && stock && (
++                <MerchBuilder build={build} rows={stockRows} eff={eff} onSale={onSale} onAdd={addBuild}
++                  inCart={(rowId, size) => cart.filter(i => i.color === rowId && i.size === size).reduce((n, i) => n + i.qty, 0)} />
++              )}
+diff --git a/components/garment-preview.tsx b/components/garment-preview.tsx
+new file mode 100644
+index 0000000..8c2f858
+--- /dev/null
++++ b/components/garment-preview.tsx
+@@ -0,0 +1,54 @@
++"use client";
++
++import type { BuildType } from "@/lib/merch-build";
++
++// A flat drawing of a hoodie, long sleeve or short sleeve in any color, with a logo on the chest.
++const BODY: Record<BuildType, string> = {
++  short:  "M140 40 Q200 80 260 40 L335 70 L388 148 L335 182 L300 150 L300 395 L100 395 L100 150 L65 182 L12 148 L65 70 Z",
++  long:   "M140 40 Q200 80 260 40 L335 70 L376 338 L332 350 L300 160 L300 395 L100 395 L100 160 L68 350 L24 338 L65 70 Z",
++  hoodie: "M135 52 Q200 88 265 52 L338 78 L380 336 L330 350 L302 170 L304 396 L96 396 L98 170 L70 350 L20 336 L62 78 Z",
++};
++
++export function GarmentPreview({ type, color, logoUrl, logoName }: { type: BuildType; color: string; logoUrl?: string; logoName?: string }) {
++  const id = `g${type}`;
++  const ly = type === "hoodie" ? 128 : 112;
++  return (
++    <svg viewBox="0 -18 400 430" className="w-full h-full" role="img" aria-label={`${type} preview${logoName ? ` with ${logoName}` : ""}`}>
++      <defs>
++        <linearGradient id={`${id}-shade`} x1="0" x2="1" y1="0" y2="0">
++          <stop offset="0" stopColor="#000" stopOpacity="0.16" />
++          <stop offset="0.28" stopColor="#000" stopOpacity="0" />
++          <stop offset="0.72" stopColor="#000" stopOpacity="0" />
++          <stop offset="1" stopColor="#000" stopOpacity="0.16" />
++        </linearGradient>
++        <linearGradient id={`${id}-fold`} x1="0" x2="0" y1="0" y2="1">
++          <stop offset="0" stopColor="#fff" stopOpacity="0.10" />
++          <stop offset="1" stopColor="#000" stopOpacity="0.10" />
++        </linearGradient>
++      </defs>
++      {type === "hoodie" && (
++        <>
++          <path d="M112 62 Q104 -14 200 -14 Q296 -14 288 62 Q200 112 112 62 Z" fill={color} stroke="rgba(0,0,0,.35)" strokeWidth="2" />
++          <path d="M112 62 Q104 -14 200 -14 Q296 -14 288 62 Q200 112 112 62 Z" fill="rgba(0,0,0,.18)" />
++        </>
++      )}
++      <path d={BODY[type]} fill={color} stroke="rgba(0,0,0,.35)" strokeWidth="2" strokeLinejoin="round" />
++      <path d={BODY[type]} fill={`url(#${id}-shade)`} />
++      <path d={BODY[type]} fill={`url(#${id}-fold)`} />
++      {type === "hoodie" ? (
++        <>
++          <path d="M140 54 Q200 102 260 54 Q200 22 140 54 Z" fill="rgba(0,0,0,.42)" />
++          <path d="M120 292 L280 292 L302 352 L98 352 Z" fill="rgba(0,0,0,.07)" stroke="rgba(0,0,0,.3)" strokeWidth="2" />
++          <path d="M178 92 L174 168 M222 92 L226 168" stroke="rgba(255,255,255,.75)" strokeWidth="4" strokeLinecap="round" />
++          <path d="M60 346 L332 346" stroke="rgba(0,0,0,.0)" />
++        </>
++      ) : (
++        <path d="M138 42 Q200 100 262 42 Q200 76 138 42 Z" fill="rgba(0,0,0,.22)" />
++      )}
++      {logoUrl && (
++        // eslint-disable-next-line @next/next/no-img-element
++        <image href={logoUrl} x="140" y={ly} width="120" height="120" preserveAspectRatio="xMidYMid meet" />
++      )}
++    </svg>
++  );
++}
+diff --git a/components/merch-builder.tsx b/components/merch-builder.tsx
+new file mode 100644
+index 0000000..cbb5101
+--- /dev/null
++++ b/components/merch-builder.tsx
+@@ -0,0 +1,124 @@
++"use client";
++
++import { useMemo, useState } from "react";
++import { ShoppingCart } from "lucide-react";
++import { GarmentPreview } from "@/components/garment-preview";
++import { BUILD_TYPES, buildPrice, colorHex, rowColor, rowType, type BuildLogo, type BuildSettings, type BuildType } from "@/lib/merch-build";
++
++export interface BuilderRow { id: string; label: string; counts: Record<string, number> }
++export interface BuilderAdd { logo: BuildLogo; type: BuildType; typeLabel: string; rowId: string; colorLabel: string; size: string; price: number }
++
++const SIZE_ORDER = ["YS", "YM", "YL", "AXS", "AS", "AM", "AL", "AXL", "A2XL", "A3XL"];
++
++export function MerchBuilder({ build, rows, inCart, eff, onSale, onAdd }: {
++  build: BuildSettings; rows: BuilderRow[];
++  inCart: (rowId: string, size: string) => number;
++  eff: (n: number) => number; onSale: boolean;
++  onAdd: (a: BuilderAdd) => void;
++}) {
++  const logos = useMemo(() => build.logos.filter(l => !l.hidden && l.imageUrl), [build.logos]);
++  const [logoId, setLogoId] = useState("");
++  const [type, setType] = useState<BuildType>("hoodie");
++  const [rowId, setRowId] = useState("");
++  const [size, setSize] = useState("");
++  const [msg, setMsg] = useState("");
++
++  const left = (r: BuilderRow, sz: string) => Math.max(0, (r.counts[sz] || 0) - inCart(r.id, sz));
++  const typeRows = rows.filter(r => rowType(r.label) === type);
++  const colorRows = typeRows.map(r => ({ r, name: rowColor(r.label), any: SIZE_ORDER.some(sz => left(r, sz) > 0) }));
++  const row = typeRows.find(r => r.id === rowId);
++  const logo = logos.find(l => l.id === logoId);
++  const price = buildPrice(build, type);
++  const typeLabel = BUILD_TYPES.find(t => t.key === type)!.label;
++  const colorName = row ? rowColor(row.label) : "";
++  const hex = row ? colorHex(colorName) : "#9aa0a8";
++  const sizes = row ? SIZE_ORDER.filter(sz => (row.counts[sz] || 0) > 0) : [];
++
++  if (logos.length === 0) return null;
++
++  function pickType(t: BuildType) { setType(t); setRowId(""); setSize(""); setMsg(""); }
++  function add() {
++    if (!logo) { setMsg("Choose a logo first."); return; }
++    if (!row) { setMsg("Choose a garment color."); return; }
++    if (!size) { setMsg("Choose a size."); return; }
++    if (left(row, size) <= 0) { setMsg("That size is not available."); return; }
++    onAdd({ logo, type, typeLabel, rowId: row.id, colorLabel: colorName, size, price });
++    setMsg(`Added to your cart: ${logo.name} ${typeLabel}, ${colorName}, ${size}.`);
++    setSize("");
++  }
++
++  const btn = (on: boolean, gone = false) =>
++    `px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${gone ? "border-white/10 text-gray-600 line-through cursor-not-allowed" : on ? "bg-blue-600 border-blue-500 text-white" : "border-white/20 text-gray-300 hover:border-blue-400 hover:text-white"}`;
++
++  return (
++    <section className="mb-10 glass rounded-3xl border border-blue-500/30 p-5 sm:p-6" aria-label="Design your own">
++      <h2 className="text-white font-black text-xl">Design Your Own</h2>
++      <p className="text-gray-400 text-sm mb-5">Pick a logo, a garment and a color. The picture shows how it will look.</p>
++      <div className="grid md:grid-cols-[minmax(0,320px)_1fr] gap-6">
++        <div className="rounded-2xl bg-white/95 p-4 aspect-square flex items-center justify-center">
++          <GarmentPreview type={type} color={hex} logoUrl={logo?.imageUrl} logoName={logo?.name} />
++        </div>
++        <div className="space-y-4 min-w-0">
++          <div>
++            <div className="text-gray-500 text-[10px] uppercase tracking-wider font-semibold mb-1.5">1. Logo</div>
++            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-56 overflow-y-auto pr-1">
++              {logos.map(l => (
++                <button key={l.id} type="button" onClick={() => { setLogoId(l.id); setMsg(""); }} aria-pressed={logoId === l.id} title={l.name}
++                  className={`rounded-xl p-1.5 bg-white/90 border-2 transition-all ${logoId === l.id ? "border-blue-500 shadow-lg shadow-blue-500/30" : "border-transparent hover:border-blue-300"}`}>
++                  {/* eslint-disable-next-line @next/next/no-img-element */}
++                  <img src={l.imageUrl} alt={l.name} className="w-full aspect-square object-contain" />
++                  <div className="text-[10px] text-gray-700 font-semibold leading-tight mt-1 line-clamp-2">{l.name}</div>
++                </button>
++              ))}
++            </div>
++          </div>
++          <div>
++            <div className="text-gray-500 text-[10px] uppercase tracking-wider font-semibold mb-1.5">2. Garment</div>
++            <div className="flex flex-wrap gap-2">
++              {BUILD_TYPES.map(t => {
++                const p = buildPrice(build, t.key);
++                return (
++                  <button key={t.key} type="button" onClick={() => pickType(t.key)} className={btn(type === t.key)}>
++                    {t.label} &middot; ${eff(p).toFixed(2)}{onSale ? <span className="line-through text-gray-400 ml-1">${p}</span> : null}
++                  </button>
++                );
++              })}
++            </div>
++          </div>
++          <div>
++            <div className="text-gray-500 text-[10px] uppercase tracking-wider font-semibold mb-1.5">3. Color</div>
++            {colorRows.length === 0 ? <p className="text-gray-500 text-xs">No {typeLabel.toLowerCase()} colors in stock right now.</p> : (
++              <div className="flex flex-wrap gap-2">
++                {colorRows.map(({ r, name, any }) => (
++                  <button key={r.id} type="button" disabled={!any} onClick={() => { setRowId(r.id); setSize(""); setMsg(""); }} title={any ? name : "Not available"}
++                    className={`${btn(rowId === r.id, !any)} flex items-center gap-2`}>
++                    <span className="w-4 h-4 rounded-full border border-white/50 inline-block" style={{ background: colorHex(name) }} />
++                    {name}{!any ? " (not available)" : ""}
++                  </button>
++                ))}
++              </div>
++            )}
++          </div>
++          <div>
++            <div className="text-gray-500 text-[10px] uppercase tracking-wider font-semibold mb-1.5">4. Size</div>
++            {!row ? <p className="text-gray-500 text-xs">Choose a color to see the sizes.</p> : (
++              <div className="flex flex-wrap gap-1.5">
++                {sizes.map(sz => {
++                  const gone = left(row, sz) <= 0;
++                  return <button key={sz} type="button" disabled={gone} onClick={() => { setSize(sz); setMsg(""); }} className={btn(size === sz, gone)}>{sz}</button>;
++                })}
++              </div>
++            )}
++          </div>
++          <div className="flex flex-wrap items-center gap-3 pt-1">
++            <button type="button" onClick={add}
++              className="px-6 py-3 bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm rounded-xl transition-all flex items-center gap-2">
++              <ShoppingCart className="w-4 h-4" /> Add to Cart &middot; ${eff(price).toFixed(2)}
++            </button>
++            {msg && <span className={`text-xs font-semibold ${msg.startsWith("Added") ? "text-emerald-300" : "text-amber-300"}`}>{msg}</span>}
++          </div>
++        </div>
++      </div>
++    </section>
++  );
++}
+diff --git a/lib/content.ts b/lib/content.ts
+index acd8978..3bc2fba 100644
+--- a/lib/content.ts
++++ b/lib/content.ts
+@@ -268,0 +269 @@ export interface SiteContent {
++    build?:           import("./merch-build").BuildSettings; // "Design your own": logos + garment prices
+diff --git a/lib/merch-build.ts b/lib/merch-build.ts
+new file mode 100644
+index 0000000..0d6a61b
+--- /dev/null
++++ b/lib/merch-build.ts
+@@ -0,0 +1,54 @@
++// "Design your own" merch: the buyer picks a logo, a garment (hoodie / long sleeve / short sleeve),
++// a garment color and a size. Colors and sizes come from the blank-garment inventory rows, so this file
++// works out each row's garment type and color from its label. Shared by the store and the checkout.
++
++export type BuildType = "hoodie" | "long" | "short";
++
++export const BUILD_TYPES: { key: BuildType; label: string }[] = [
++  { key: "hoodie", label: "Hoodie" },
++  { key: "long",   label: "Long Sleeve" },
++  { key: "short",  label: "Short Sleeve" },
++];
++
++export interface BuildLogo { id: string; name: string; imageUrl: string; hidden?: boolean }
++export interface BuildSettings { enabled: boolean; hoodiePrice: number; longPrice: number; shortPrice: number; logos: BuildLogo[] }
++
++export const DEFAULT_BUILD: BuildSettings = { enabled: true, hoodiePrice: 30, longPrice: 25, shortPrice: 20, logos: [] };
++
++export function rowType(label: string): BuildType | null {
++  if (/hood/i.test(label)) return "hoodie";
++  if (/long/i.test(label)) return "long";
++  if (/short|tee|t-?shirt/i.test(label)) return "short";
++  return null;
++}
++
++/** "Royal Blue - Long Sleeve Shirt" -> "Royal Blue", "White Hoodies" -> "White". */
++export function rowColor(label: string): string {
++  const c = label
++    .replace(/hoodies?|long[\s-]*sleeves?|short[\s-]*sleeves?|t-?shirts?|tees?|shirts?/gi, " ")
++    .replace(/[-\u2013\u2014]+/g, " ")
++    .replace(/\s+/g, " ")
++    .trim();
++  return c || label;
++}
++
++const HEX: [RegExp, string][] = [
++  [/heather\s*blue/i, "#6b8ec2"], [/royal/i, "#1f45b8"], [/navy/i, "#14233f"], [/light\s*(gr[ae]y)/i, "#cfd3d8"],
++  [/dark\s*(gr[ae]y)|charcoal/i, "#454b55"], [/gr[ae]y|ash|heather/i, "#9aa0a8"], [/blue/i, "#2d5fd1"],
++  [/white/i, "#f6f7f9"], [/black/i, "#15181d"], [/red/i, "#d42a2a"], [/maroon|cardinal/i, "#7d1d2b"],
++  [/green/i, "#1f7a4a"], [/gold|yellow/i, "#e9b52b"], [/orange/i, "#e8741f"], [/purple/i, "#5b3a9b"], [/pink/i, "#e58bb0"],
++];
++export function colorHex(name: string): string {
++  for (const [re, hex] of HEX) if (re.test(name)) return hex;
++  return "#9aa0a8";
++}
++
++export function buildPrice(b: BuildSettings, t: BuildType): number {
++  return t === "hoodie" ? b.hoodiePrice : t === "long" ? b.longPrice : b.shortPrice;
++}
++
++export const buildProductId = (logoId: string, t: BuildType) => `build:${logoId}:${t}`;
++export function parseBuildId(id: string): { logoId: string; type: BuildType } | null {
++  const m = /^build:(.+):(hoodie|long|short)$/.exec(id);
++  return m ? { logoId: m[1], type: m[2] as BuildType } : null;
++}
+diff --git a/lib/merch-stock.ts b/lib/merch-stock.ts
+index f118893..16c7738 100644
+--- a/lib/merch-stock.ts
++++ b/lib/merch-stock.ts
+@@ -84 +84 @@ export function shortfall(stock: MerchStock, lines: StockLine[]): string | null
+-    if ((row.counts[l.size] || 0) < l.qty) return `${row.label.replace(/\s*hoodies?\s*$/i, "").trim() || row.label} hoodie in size ${l.size}`;
++    if ((row.counts[l.size] || 0) < l.qty) return /hood/i.test(row.label) ? `${row.label.replace(/\s*hoodies?\s*$/i, "").trim() || row.label} hoodie in size ${l.size}` : `${row.label} in size ${l.size}`;

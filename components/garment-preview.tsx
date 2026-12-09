@@ -14,11 +14,12 @@ export function GarmentPreview({ type, color, logoUrl, logoName, logoScale }: { 
   // The logo fills most of the chest, like a full-size print: a little narrower than the body, and taller on tees.
   // On a hoodie the print stops above the pocket (the pocket starts at y=292), so it is never bigger than its box.
   const sc = Math.max(0.5, Math.min(type === "hoodie" ? 1 : 1.6, typeof logoScale === "number" ? logoScale : 1));
-  const bw = type === "hoodie" ? 184 : 188, bh = type === "hoodie" ? 184 : 262;
-  const cx = 200, top = type === "hoodie" ? 100 : 76;
+  const bw = type === "hoodie" ? 184 : 156, bh = type === "hoodie" ? 184 : 212;
+  const cx = 200, top = type === "hoodie" ? 100 : 80;
   const lw = bw * sc, lh = bh * sc;
   const lx = cx - lw / 2;
-  const ly = top + (bh - lh) / 2;
+  // Hoodie prints are centered in their box; tees and long sleeves hang from just under the collar, so a smaller logo stays high.
+  const ly = type === "hoodie" ? top + (bh - lh) / 2 : top;
   return (
     <svg viewBox="0 -18 400 430" className="w-full h-full" role="img" aria-label={`${type} preview${logoName ? ` with ${logoName}` : ""}`}>
       <defs>

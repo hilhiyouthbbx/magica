@@ -11,7 +11,11 @@ const BODY: Record<BuildType, string> = {
 
 export function GarmentPreview({ type, color, logoUrl, logoName }: { type: BuildType; color: string; logoUrl?: string; logoName?: string }) {
   const id = `g${type}`;
-  const ly = type === "hoodie" ? 128 : 112;
+  // The logo fills most of the chest, like a full-size print: a little narrower than the body, and taller on tees.
+  const lx = type === "hoodie" ? 112 : 104;
+  const ly = type === "hoodie" ? 104 : 86;
+  const lw = type === "hoodie" ? 176 : 192;
+  const lh = type === "hoodie" ? 184 : 214;
   return (
     <svg viewBox="0 -18 400 430" className="w-full h-full" role="img" aria-label={`${type} preview${logoName ? ` with ${logoName}` : ""}`}>
       <defs>
@@ -47,7 +51,7 @@ export function GarmentPreview({ type, color, logoUrl, logoName }: { type: Build
       )}
       {logoUrl && (
         // eslint-disable-next-line @next/next/no-img-element
-        <image href={logoUrl} x="140" y={ly} width="120" height="120" preserveAspectRatio="xMidYMid meet" />
+        <image href={logoUrl} x={lx} y={ly} width={lw} height={lh} preserveAspectRatio="xMidYMid meet" />
       )}
     </svg>
   );

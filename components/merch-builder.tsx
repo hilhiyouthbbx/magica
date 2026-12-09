@@ -32,7 +32,9 @@ export function MerchBuilder({ build, rows, inCart, eff, onSale, onAdd }: {
   const typeLabel = BUILD_TYPES.find(t => t.key === type)!.label;
   const colorName = row ? rowColor(row.label) : "";
   const hex = row ? colorHex(colorName) : "#9aa0a8";
-  const sizes = row ? SIZE_ORDER.filter(sz => (row.counts[sz] || 0) > 0) : [];
+  // Every size is listed so the buyer sees the whole range; sizes with none left are crossed out.
+  const sizes = row ? SIZE_ORDER : [];
+  const inStock = row ? SIZE_ORDER.filter(sz => left(row, sz) > 0) : [];
 
   if (logos.length === 0) return null;
 
@@ -102,12 +104,15 @@ export function MerchBuilder({ build, rows, inCart, eff, onSale, onAdd }: {
           <div>
             <div className="text-gray-500 text-[10px] uppercase tracking-wider font-semibold mb-1.5">4. Size</div>
             {!row ? <p className="text-gray-500 text-xs">Choose a color to see the sizes.</p> : (
+              <>
               <div className="flex flex-wrap gap-1.5">
                 {sizes.map(sz => {
                   const gone = left(row, sz) <= 0;
                   return <button key={sz} type="button" disabled={gone} onClick={() => { setSize(sz); setMsg(""); }} className={btn(size === sz, gone)}>{sz}</button>;
                 })}
               </div>
+              <p className="text-gray-500 text-[11px] mt-1.5">{inStock.length > 0 ? `In stock in ${colorName}: ${inStock.join(", ")}. Crossed-out sizes are sold out.` : `All ${colorName} ${typeLabel.toLowerCase()} sizes are sold out.`}</p>
+              </>
             )}
           </div>
           <div className="flex flex-wrap items-center gap-3 pt-1">

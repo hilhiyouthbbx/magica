@@ -9,7 +9,8 @@ import {
 import { VoucherInput, type AppliedVoucher } from "@/components/voucher-input";
 
 // Card/Square not used here — PayPal and Venmo only, same as tryout registration.
-const PAYPAL_LINK   = "https://www.paypal.com/ncp/payment/4TKZ7WGKJFMG8";
+// The old link here (4TKZ7WGKJFMG8) is the $310 tryout registration, so it was removed. Put the $20 RAFFLE TICKETS PayPal link here to turn PayPal back on.
+const PAYPAL_LINK   = "";
 const VENMO_HANDLE   = "@hilhiyouthbbx";
 const TICKET_PRICE   = 20;
 const DRAWING_DATE    = "December 21, 2026";
@@ -57,7 +58,7 @@ export function RaffleClient() {
   const [athleteFirstName, setAthleteFirstName] = useState("");
   const [athleteGrade,     setAthleteGrade]     = useState("");
   const [qty,          setQty]        = useState(1);
-  const [paymentMethod, setPaymentMethod] = useState<"paypal" | "venmo">("paypal");
+  const [paymentMethod, setPaymentMethod] = useState<"paypal" | "venmo">(PAYPAL_LINK ? "paypal" : "venmo");
   const [altPaymentConfirmed, setAltPaymentConfirmed] = useState(false);
   const [payError,    setPayError]   = useState("");
   const [loading,     setLoading]    = useState(false);
@@ -286,7 +287,7 @@ export function RaffleClient() {
 
                   {chargeTotal > 0 && (
                     <div className="flex gap-2">
-                      {([["paypal","🅿️ PayPal"],["venmo","💸 Venmo"]] as const).map(([val, label]) => (
+                      {(PAYPAL_LINK ? ([["paypal","\u{1F17F}\uFE0F PayPal"],["venmo","\u{1F4B8} Venmo"]] as const) : ([["venmo","\u{1F4B8} Venmo"]] as const)).map(([val, label]) => (
                         <button key={val} type="button"
                           onClick={() => { setPaymentMethod(val); setAltPaymentConfirmed(false); setPayError(""); }}
                           className={`flex-1 py-2.5 rounded-xl text-sm font-bold border transition-all ${

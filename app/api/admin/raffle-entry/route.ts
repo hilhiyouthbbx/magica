@@ -10,7 +10,7 @@ const isAdmin = (r: NextRequest) => r.nextUrl.searchParams.get("key") === (proce
 const clean = (v: unknown, n = 120) => String(v ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, n);
 
 const ticketsOf = (c: Contact) => ((c.notes || "").match(/ON\d{4}-\d{5}/g) || []);
-const emailedOf = (c: Contact) => /Ticket email sent/.test(c.notes || "") || !/Added by admin/.test(c.notes || "");
+const emailedOf = (c: Contact) => /Ticket email sent/.test(c.notes || "") || !/Added by admin|Added automatically/.test(c.notes || "");
 const methodOf = (c: Contact) => (/Venmo/.test(c.paymentStatus || "") ? "Venmo" : "PayPal");
 const athleteOf = (c: Contact) => (c.camperName || "").replace(/\s*\([^)]*\)\s*$/, "").trim();
 
@@ -39,7 +39,7 @@ async function sendTicketEmails(c: Contact): Promise<boolean> {
 // GET: raffle entries that were added by hand (newest first), so the admin can fill in the athlete and send the email.
 export async function GET(req: NextRequest) {
   if (!isAdmin(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const all = (await getContacts()).filter(c => c.source === "raffle" && /Added by admin/.test(c.notes || ""));
+  const all = (await getContacts()).filter(c => c.source === "raffle" && /Added by admin|Added automatically/.test(c.notes || ""));
   const entries = all.reverse().slice(0, 60).map(c => ({
     id: c.id, name: c.name, email: c.email, tickets: ticketsOf(c), amount: c.amountPaid || "", method: methodOf(c),
     athlete: athleteOf(c), grade: c.grade || "", emailed: emailedOf(c),

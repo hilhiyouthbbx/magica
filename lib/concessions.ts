@@ -36,7 +36,7 @@ export interface ConcessionData {
   title:    string;
   intro:    string;
   games:    ConcessionGame[];
-  prep:     PrepShift[];              // Thursday prep shifts before a Friday game; booking id is "prep-YYYY-MM-DD"
+  prep:     PrepShift[];              // Thursday team-dinner volunteers before a Friday game; booking id is "prep-YYYY-MM-DD"
   bookings: Record<string, string[]>; // "YYYY-MM-DD-<minutes|null>" -> 4 names
   athletes: Record<string, { athlete: string; teams: string }[]>; // same shape: which athlete each volunteer signed up for (admin only)
 }
@@ -60,7 +60,7 @@ export const DEFAULT_GAMES: ConcessionGame[] = [
 ];
 
 export const DEFAULT_PREP: PrepShift[] = ["2026-12-17", "2027-01-14", "2027-01-21", "2027-01-28", "2027-02-04", "2027-02-18", "2027-02-25"]
-  .map(date => ({ date, time: "", note: "Thursday prep for Friday's game" }));
+  .map(date => ({ date, time: "", note: "Team dinner before Friday's game" }));
 
 export const DEFAULTS: ConcessionData = {
   enabled:  true,
@@ -83,7 +83,7 @@ export async function getConcessions(): Promise<ConcessionData> {
     ...DEFAULTS,
     ...(saved ?? {}),
     games:    saved?.games && saved.games.length ? saved.games : DEFAULTS.games,
-    prep:     Array.isArray(saved?.prep) ? saved!.prep! : DEFAULT_PREP,
+    prep:     Array.isArray(saved?.prep) ? saved!.prep!.map(p => ({ ...p, note: p.note === "Thursday prep for Friday's game" ? "Team dinner before Friday's game" : p.note })) : DEFAULT_PREP,
     bookings: saved?.bookings ?? {},
     athletes: saved?.athletes ?? {},
   };
@@ -108,7 +108,7 @@ export function publicView(d: ConcessionData) {
   return { title: d.title, intro: d.intro, games: d.games, prep: d.prep, bookings: d.bookings, slots: SLOTS, teams: TEAM_NAMES };
 }
 
-/** A booking id is either a game ("YYYY-MM-DD-<minutes>") or a Thursday prep shift ("prep-YYYY-MM-DD"). */
+/** A booking id is either a game ("YYYY-MM-DD-<minutes>") or a Thursday team-dinner shift ("prep-YYYY-MM-DD"). */
 export const validBookingId = (d: ConcessionData, id: string) =>
   d.games.some(g => id.startsWith(g.date + "-")) || d.prep.some(p => id === `prep-${p.date}`);
 

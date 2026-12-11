@@ -257,8 +257,8 @@ export default function ConcessionsPage() {
 
         {(view.prep || []).length > 0 && filter !== "double" && (
           <section className="glass rounded-2xl border border-amber-400/30 p-5 break-inside-avoid">
-            <h2 className="text-lg font-black text-white mb-1">Thursday prep shifts</h2>
-            <p className="text-amber-300 text-xs font-semibold mb-1">Help get the concession stand ready on the Thursday before a Friday game. Four spaces each Thursday, open to any family.</p>
+            <h2 className="text-lg font-black text-white mb-1">Team dinner &middot; Thursday before a Friday game</h2>
+            <p className="text-amber-300 text-xs font-semibold mb-1">Sign up to provide the team dinner on the Thursday before a Friday game. Four spaces each Thursday, open to any family.</p>
             {!athlete.trim() && <p className="text-gray-400 text-xs mb-1">Choose your athlete above first, then sign up.</p>}
             {(view.prep || []).map(p => {
               const id = `prep-${p.date}`;

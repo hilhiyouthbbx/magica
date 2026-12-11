@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getConcessions, saveConcessions, cleanName, SLOTS } from "@/lib/concessions";
+import { getConcessions, saveConcessions, cleanName, validBookingId, SLOTS } from "@/lib/concessions";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +22,7 @@ export async function POST(req: NextRequest) {
     d.intro    = String(body.intro ?? d.intro).slice(0, 600);
   } else if (body.action === "setSlot") {
     const id = String(body.id || ""), slot = Number(body.slot);
-    if (!d.games.some(g => id.startsWith(g.date + "-")) || !(slot >= 0 && slot < SLOTS)) return NextResponse.json({ error: "Bad slot" }, { status: 400 });
+    if (!validBookingId(d, id) || !(slot >= 0 && slot < SLOTS)) return NextResponse.json({ error: "Bad slot" }, { status: 400 });
     const arr = [...(d.bookings[id] || [])];
     while (arr.length < SLOTS) arr.push("");
     arr[slot] = cleanName(body.name);
@@ -33,11 +33,15 @@ export async function POST(req: NextRequest) {
     d.athletes[id] = ath;
   } else if (body.action === "setAthlete") {
     const id = String(body.id || ""), slot = Number(body.slot);
-    if (!d.games.some(g => id.startsWith(g.date + "-")) || !(slot >= 0 && slot < SLOTS)) return NextResponse.json({ error: "Bad slot" }, { status: 400 });
+    if (!validBookingId(d, id) || !(slot >= 0 && slot < SLOTS)) return NextResponse.json({ error: "Bad slot" }, { status: 400 });
     const ath = [...(d.athletes[id] || [])];
     while (ath.length < SLOTS) ath.push({ athlete: "", teams: "" });
     ath[slot] = { athlete: cleanName(body.athlete), teams: ath[slot]?.teams || "" };
     d.athletes[id] = ath;
+  } else if (body.action === "prep" && Array.isArray(body.prep)) {
+    // Only the time and note of the existing Thursday dates can change here; dates and sign-ups are untouched.
+    const byDate = new Map<string, { time?: unknown; note?: unknown }>(body.prep.map((p: { date?: unknown }) => [String(p?.date || ""), p as { time?: unknown; note?: unknown }]));
+    d.prep = d.prep.map(p => { const n = byDate.get(p.date); return n ? { ...p, time: String(n.time ?? p.time).slice(0, 60), note: String(n.note ?? p.note).slice(0, 120) } : p; });
   } else if (body.action === "clearAll") {
     d.bookings = {};
     d.athletes = {};

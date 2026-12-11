@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 interface Game { date: string; opp: string; games: Record<string, string> }
-interface Data { enabled: boolean; password: string; title: string; intro: string; games: Game[]; bookings: Record<string, string[]>; athletes?: Record<string, { athlete: string; teams: string }[]> }
+interface Data { enabled: boolean; password: string; title: string; intro: string; games: Game[]; prep?: { date: string; time: string; note: string }[]; bookings: Record<string, string[]>; athletes?: Record<string, { athlete: string; teams: string }[]> }
 
 const TEAMS: Record<string, string> = { bf: "Boys JV2", bj: "Boys JV", bv: "Boys Varsity", gj: "Girls JV", gv: "Girls Varsity" };
 const mins = (t: string) => (t === "TBD" ? null : Number(t.slice(0, 2)) * 60 + Number(t.slice(3)));
@@ -44,12 +44,13 @@ export function ConcessionsAdmin({ adminKey }: { adminKey: string }) {
     if (!d) return [];
     const map = new Map<string, { name: string; shifts: { date: string; opp: string; time: string; teams: string; athlete: string }[] }>();
     Object.entries(d.bookings).forEach(([id, arr]) => {
-      const date = id.slice(0, 10);
+      const isPrep = id.startsWith("prep-");
+      const date = isPrep ? id.slice(5, 15) : id.slice(0, 10);
       const tRaw = id.slice(11);
-      const g = d.games.find(x => x.date === date);
-      if (!g) return;
+      const g = isPrep ? undefined : d.games.find(x => x.date === date);
+      if (!g && !isPrep) return;
       const m = tRaw === "null" ? null : Number(tRaw);
-      const teams = Object.entries(g.games).filter(([, t]) => mins(t) === m).map(([k]) => TEAMS[k]).join(" / ");
+      const teams = g ? Object.entries(g.games).filter(([, t]) => mins(t) === m).map(([k]) => TEAMS[k]).join(" / ") : "before Friday's game";
       arr.forEach((n, si) => {
         const a = d.athletes?.[id]?.[si];
         const athlete = a && a.athlete ? `${a.athlete}${a.teams ? ` (${a.teams})` : ""}` : "";
@@ -57,7 +58,7 @@ export function ConcessionsAdmin({ adminKey }: { adminKey: string }) {
         if (!name) return;
         const key = name.toLowerCase().replace(/\s+/g, " ");
         const e = map.get(key) || { name, shifts: [] };
-        e.shifts.push({ date, opp: g.opp, time: fmt(m), teams, athlete });
+        e.shifts.push({ date, opp: g ? g.opp : "Thursday prep", time: g ? fmt(m) : (d.prep?.find(x => x.date === date)?.time || "Thursday"), teams, athlete });
         map.set(key, e);
       });
     });
@@ -98,6 +99,11 @@ export function ConcessionsAdmin({ adminKey }: { adminKey: string }) {
     if (!d) return;
     const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
     const lines = [["Date", "Opponent", "Time", "Teams", "Volunteer 1", "Athlete 1", "Volunteer 2", "Athlete 2", "Volunteer 3", "Athlete 3", "Volunteer 4", "Athlete 4"].map(esc).join(",")];
+    (d.prep || []).forEach(pp => {
+      const id = `prep-${pp.date}`; const b = d.bookings[id] || [];
+      const at = (i: number) => d.athletes?.[id]?.[i]?.athlete || "";
+      lines.push([pp.date, "Thursday prep", pp.time || "time not set", "before Friday's game", b[0] || "", at(0), b[1] || "", at(1), b[2] || "", at(2), b[3] || "", at(3)].map(esc).join(","));
+    });
     d.games.forEach(g => {
       [...new Set(Object.values(g.games))].forEach(t => {
         const m = mins(t); const id = `${g.date}-${m}`;
@@ -160,6 +166,25 @@ export function ConcessionsAdmin({ adminKey }: { adminKey: string }) {
       </div>
 
       {view === "game" && <div className="space-y-3">
+        {(d.prep || []).map(pp => {
+          const id = `prep-${pp.date}`; const b = d.bookings[id] || []; const aths = d.athletes?.[id] || [];
+          return (
+            <div key={id} className="rounded-xl border border-amber-400/30 p-3">
+              <div className="flex flex-wrap items-center gap-2 mb-2">
+                <span className="text-white font-bold text-sm">{new Date(pp.date + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })} &middot; Thursday prep</span>
+                <PrepTime key={`${id}-${pp.time}`} value={pp.time} onSave={time => post({ action: "prep", prep: [{ date: pp.date, time, note: pp.note }] }, "Time saved.")} />
+              </div>
+              <div className="grid grid-cols-1 lg:grid-cols-4 gap-2">
+                {[0, 1, 2, 3].map(i => (
+                  <div key={`${id}-${i}`} className="space-y-1">
+                    <SlotEdit key={`${id}-${i}-${b[i] || ""}`} value={b[i] || ""} label={`Thursday prep ${pp.date} volunteer ${i + 1}`} onSave={name => post({ action: "setSlot", id, slot: i, name })} />
+                    {b[i] && <AthleteEdit key={`${id}-${i}-${aths[i]?.athlete || ""}`} value={aths[i]?.athlete || ""} teams={aths[i]?.teams || ""} label={`Thursday prep ${pp.date} athlete ${i + 1}`} onSave={athlete => post({ action: "setAthlete", id, slot: i, athlete })} />}
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })}
         {d.games.map(g => (
           <div key={g.date} className="rounded-xl border border-white/10 p-3">
             <div className="text-white font-bold text-sm mb-2">{new Date(g.date + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })} &middot; {g.opp}</div>
@@ -230,4 +255,12 @@ function AthleteEdit({ value, teams, label, onSave }: { value: string; teams: st
 function SlotEdit({ value, label, onSave }: { value: string; label: string; onSave: (n: string) => void }) {
   const [v, setV] = useState(value);
   return <input className={input} value={v} placeholder="open" aria-label={label} onChange={e => setV(e.target.value)} onBlur={() => { if (v.trim() !== value) onSave(v); }} />;
+}
+
+function PrepTime({ value, onSave }: { value: string; onSave: (t: string) => void }) {
+  const [v, setV] = useState(value);
+  return (
+    <input value={v} onChange={e => setV(e.target.value)} onBlur={() => { if (v !== value) onSave(v.trim()); }} placeholder="Time, e.g. 4:00 PM - 6:00 PM" aria-label="Thursday prep time"
+      className="px-3 py-1.5 rounded-lg bg-white/5 border border-white/15 text-white text-xs w-56 placeholder:text-gray-600 focus:outline-none focus:border-blue-500" />
+  );
 }

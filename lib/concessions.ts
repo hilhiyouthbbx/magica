@@ -24,12 +24,19 @@ export interface ConcessionGame {
   games: Record<string, string>;    // team code -> "HH:MM" or "TBD"
 }
 
+export interface PrepShift {
+  date: string;   // YYYY-MM-DD (a Thursday)
+  time: string;   // free text, e.g. "4:00 PM - 6:00 PM" (empty = not set yet)
+  note: string;
+}
+
 export interface ConcessionData {
   enabled:  boolean;
   password: string;                 // empty = page is closed until the admin sets one
   title:    string;
   intro:    string;
   games:    ConcessionGame[];
+  prep:     PrepShift[];              // Thursday prep shifts before a Friday game; booking id is "prep-YYYY-MM-DD"
   bookings: Record<string, string[]>; // "YYYY-MM-DD-<minutes|null>" -> 4 names
   athletes: Record<string, { athlete: string; teams: string }[]>; // same shape: which athlete each volunteer signed up for (admin only)
 }
@@ -52,12 +59,16 @@ export const DEFAULT_GAMES: ConcessionGame[] = [
   { date: "2027-02-26", opp: "Canby",                         games: { bf: "16:15", gj: "16:15", gv: "17:45", bv: "19:15", bj: "TBD" } },
 ];
 
+export const DEFAULT_PREP: PrepShift[] = ["2026-12-17", "2027-01-14", "2027-01-21", "2027-01-28", "2027-02-04", "2027-02-18", "2027-02-25"]
+  .map(date => ({ date, time: "", note: "Thursday prep for Friday's game" }));
+
 export const DEFAULTS: ConcessionData = {
   enabled:  true,
   password: "",
   title:    "Concession Volunteer Sign-Up",
   intro:    "All volunteers must arrive 20 minutes before their scheduled game time.",
   games:    DEFAULT_GAMES,
+  prep:     DEFAULT_PREP,
   bookings: {},
   athletes: {},
 };
@@ -72,6 +83,7 @@ export async function getConcessions(): Promise<ConcessionData> {
     ...DEFAULTS,
     ...(saved ?? {}),
     games:    saved?.games && saved.games.length ? saved.games : DEFAULTS.games,
+    prep:     Array.isArray(saved?.prep) ? saved!.prep! : DEFAULT_PREP,
     bookings: saved?.bookings ?? {},
     athletes: saved?.athletes ?? {},
   };
@@ -93,7 +105,11 @@ export function passwordOk(saved: string, given: string): boolean {
 
 /** What a parent may see: never the password. */
 export function publicView(d: ConcessionData) {
-  return { title: d.title, intro: d.intro, games: d.games, bookings: d.bookings, slots: SLOTS, teams: TEAM_NAMES };
+  return { title: d.title, intro: d.intro, games: d.games, prep: d.prep, bookings: d.bookings, slots: SLOTS, teams: TEAM_NAMES };
 }
+
+/** A booking id is either a game ("YYYY-MM-DD-<minutes>") or a Thursday prep shift ("prep-YYYY-MM-DD"). */
+export const validBookingId = (d: ConcessionData, id: string) =>
+  d.games.some(g => id.startsWith(g.date + "-")) || d.prep.some(p => id === `prep-${p.date}`);
 
 export const cleanName = (s: unknown) => String(s ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 60);

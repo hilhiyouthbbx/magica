@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getConcessions, saveConcessions, passwordOk, publicView, cleanName, SLOTS, TEAM_NAMES } from "@/lib/concessions";
+import { getConcessions, saveConcessions, passwordOk, publicView, cleanName, validBookingId, SLOTS, TEAM_NAMES } from "@/lib/concessions";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +22,7 @@ export async function POST(req: NextRequest) {
 
   const id = String(body.id || "");
   const slot = Number(body.slot);
-  const validId = d.games.some(g => id.startsWith(g.date + "-"));
+  const validId = validBookingId(d, id);
   if (!validId || !Number.isInteger(slot) || slot < 0 || slot >= SLOTS) {
     return NextResponse.json({ error: "Unknown game or slot." }, { status: 400 });
   }

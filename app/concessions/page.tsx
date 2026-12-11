@@ -6,7 +6,8 @@ import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 
 interface Game { date: string; opp: string; games: Record<string, string> }
-interface View { title: string; intro: string; games: Game[]; bookings: Record<string, string[]>; slots: number; teams: Record<string, string> }
+interface Prep { date: string; time: string; note: string }
+interface View { title: string; intro: string; games: Game[]; prep?: Prep[]; bookings: Record<string, string[]>; slots: number; teams: Record<string, string> }
 
 interface RTeam { id: string; name: string; players: { id: string; name: string }[]; swingPlayers: { id: string; name: string }[] }
 
@@ -253,6 +254,32 @@ export default function ConcessionsPage() {
         </div>
 
         {msg && <div className="rounded-xl bg-red-500/10 border border-red-500/20 px-4 py-3 text-sm text-red-300">{msg}</div>}
+
+        {(view.prep || []).length > 0 && filter !== "double" && (
+          <section className="glass rounded-2xl border border-amber-400/30 p-5 break-inside-avoid">
+            <h2 className="text-lg font-black text-white mb-1">Thursday prep shifts</h2>
+            <p className="text-amber-300 text-xs font-semibold mb-1">Help get the concession stand ready on the Thursday before a Friday game. Four spaces each Thursday, open to any family.</p>
+            {!athlete.trim() && <p className="text-gray-400 text-xs mb-1">Choose your athlete above first, then sign up.</p>}
+            {(view.prep || []).map(p => {
+              const id = `prep-${p.date}`;
+              const filled = (view.bookings[id] || []).filter(Boolean).length;
+              return (
+                <div key={id} className="grid grid-cols-1 lg:grid-cols-[220px_repeat(4,minmax(0,1fr))] gap-3 border-t border-white/10 py-4">
+                  <div>
+                    <div className="text-white font-bold">{new Date(p.date + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "long", day: "numeric" })}</div>
+                    <div className="text-blue-300 text-sm font-semibold">{p.time ? p.time : "Time to be announced"}</div>
+                    <div className="text-gray-300 text-sm">{p.note}</div>
+                    <div className="text-xs mt-1 text-gray-500">{filled}/{view.slots} filled</div>
+                  </div>
+                  {Array.from({ length: view.slots }).map((_, i) => (
+                    <Slot key={i} label={`Volunteer ${i + 1}`} value={(view.bookings[id] || [])[i] || ""} enabled={athlete.trim().length > 0}
+                      onClaim={name => act("claim", id, i, name)} onRelease={() => act("release", id, i)} />
+                  ))}
+                </div>
+              );
+            })}
+          </section>
+        )}
 
         {days.length === 0 && <p className="text-gray-400 py-8 text-center">{mine.length ? "No games match that filter." : "Select your athlete's team(s) above to see where you can sign up."}</p>}
 

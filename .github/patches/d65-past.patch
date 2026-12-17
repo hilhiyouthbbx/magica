@@ -1,0 +1,26 @@
+diff --git a/app/gym-schedule/page.tsx b/app/gym-schedule/page.tsx
+index 9a9428e..e0cd5f5 100644
+--- a/app/gym-schedule/page.tsx
++++ b/app/gym-schedule/page.tsx
+@@ -185,7 +185,7 @@ export default function GymSchedulePage() {
+                 <button type="button" onClick={() => { setAskAdmin(false); setAdminTyped(""); }} className="px-3 py-2 rounded-lg bg-white/10 text-gray-300 text-sm">Cancel</button>
+               </form>
+             ) : (
+-              <button type="button" onClick={() => setAskAdmin(true)} className="text-xs text-gray-500 hover:text-gray-300 underline">Admin: edit every spot</button>
++              <button type="button" onClick={() => setAskAdmin(true)} className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-gray-200 text-xs font-bold">Admin: edit spots and add tournaments / games</button>
+             )}
+           </div>
+           <label className="text-sm text-gray-300 flex flex-wrap items-center gap-2">Highlight my team
+@@ -271,8 +271,11 @@ export default function GymSchedulePage() {
+                                 </div>
+                               );
+                             }
++                            if (past) {
++                              return <div key={idx} className="h-9 rounded bg-white/15 text-gray-300 text-[11px] font-semibold flex items-center justify-center" title="This date has passed, so the spot can't be taken">Open (date passed)</div>;
++                            }
+                             return (
+-                              <select key={idx} value="" disabled={past} aria-label={`${gym} ${day.slots[s]}: open, choose your team`}
++                              <select key={idx} value="" disabled={false} aria-label={`${gym} ${day.slots[s]}: open, choose your team`}
+                                 onChange={e => {
+                                   const t = e.target.value; e.target.value = "";
+                                   if (t) act("claim", day.date, idx, t, `Taken for ${t}: ${gym}, ${dayLabel(day.date)}, ${day.slots[s]}. Tap the × to give it back.`);

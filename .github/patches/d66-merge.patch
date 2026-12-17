@@ -1,0 +1,47 @@
+diff --git a/app/gym-schedule/page.tsx b/app/gym-schedule/page.tsx
+index e0cd5f5..7a7c16e 100644
+--- a/app/gym-schedule/page.tsx
++++ b/app/gym-schedule/page.tsx
+@@ -16,6 +16,25 @@ const todayPT = () => new Date().toLocaleDateString("en-CA", { timeZone: "Americ
+ const parse = (d: string) => new Date(d + "T12:00:00");
+ const dayLabel = (d: string) => parse(d).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+ const monthLabel = (m: string) => parse(m + "-01").toLocaleDateString("en-US", { month: "long", year: "numeric" });
++const evKey = (d: Day) => [...(d.event ? [d.event] : []), ...(d.events || [])].join("|");
++const daysApart = (a: string, b: string) => Math.round((parse(b).getTime() - parse(a).getTime()) / 86400000);
++
++/** The same tournament on back-to-back days (a Saturday and Sunday) is one card with the date range.
++ *  While the admin is editing, every date keeps its own card so each can be changed. */
++function groupDays(days: Day[], editing: boolean) {
++  const out: { day: Day; endDate?: string }[] = [];
++  for (const day of days) {
++    const prev = out[out.length - 1];
++    const only = day.cells.length !== 10;
++    if (!editing && only && prev && prev.day.cells.length !== 10 && evKey(day) !== "" && evKey(prev.day) === evKey(day) && daysApart(prev.endDate || prev.day.date, day.date) === 1) {
++      prev.endDate = day.date;
++      continue;
++    }
++    out.push({ day });
++  }
++  return out;
++}
++
+ function mondayOf(d: string) {
+   const x = parse(d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
+   return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+@@ -209,13 +228,13 @@ export default function GymSchedulePage() {
+           <section key={monday} className="space-y-2">
+             <h2 className="text-gray-400 text-xs font-bold tracking-widest uppercase">Week of {parse(monday).toLocaleDateString("en-US", { month: "long", day: "numeric" })}</h2>
+             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+-              {days.map(day => {
++              {groupDays(days, editing).map(({ day, endDate }) => {
+                 const past = day.date < today;
+                 const evs = evsOf(day);
+                 if (day.cells.length !== 10) {
+                   return (
+-                    <div key={day.date} className="rounded-2xl border border-yellow-300/40 bg-yellow-300 p-4 text-center self-start">
+-                      <div className="text-black/70 text-xs font-bold">{dayLabel(day.date)}</div>
++                    <div key={day.date} className={`rounded-2xl border border-yellow-300/40 bg-yellow-300 p-4 text-center self-start ${endDate ? "sm:col-span-2" : ""}`}>
++                      <div className="text-black/70 text-xs font-bold">{dayLabel(day.date)}{endDate ? ` \u2013 ${dayLabel(endDate)}` : ""}</div>
+                       {evs.map((e, i) => <div key={i} className="text-black font-black">{e}</div>)}
+                       {editing && (
+                         <div className="mt-3 text-left rounded-lg bg-[#0b1224] p-2">

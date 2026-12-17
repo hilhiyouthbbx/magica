@@ -20,6 +20,6 @@ jobs:
           git config user.name "patch-bot"
           git config user.email "patch-bot@users.noreply.github.com"
           git add -A
-          git commit -m "Gym past spots: apply"
+          git commit -m "Gym weekend merge: apply"
           git pull --rebase origin main
           git push

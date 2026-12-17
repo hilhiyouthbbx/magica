@@ -70,7 +70,22 @@ export async function POST(req: NextRequest) {
   const key = claimKey(date, idx);
   const fail = (msg: string, status: number) => NextResponse.json({ error: msg, ...publicView(fresh) }, { status });
 
-  if (body.action === "claim") {
+  if (body.action === "coachSet") {
+    // A coach changes any spot from its menu: Open, Not available or a team. The admin can turn this off.
+    if (fresh.coachEdit === false) return fail("Changing spots is turned off. Ask the admin.", 403);
+    const value = String(body.team ?? "");
+    if (!(value === "" || value === UNAVAILABLE || fresh.teams.some(t => t.name === value))) return fail("Please choose a team.", 400);
+    if (value !== "" && value !== UNAVAILABLE) {
+      const slot = idx % 2;
+      for (let g = 0; g < fresh.gyms.length; g++) {
+        const other = g * 2 + slot;
+        if (other !== idx && cellTeam(fresh, day, other) === value) return fail(`${value} already has ${fresh.gyms[g]} at that time.`, 409);
+      }
+    }
+    day.cells[idx] = value;
+    const rest = { ...fresh.claims }; delete rest[key];
+    fresh.claims = rest;
+  } else if (body.action === "claim") {
     const team = String(body.team || "");
     if (!fresh.teams.some(t => t.name === team)) return fail("Please choose a team.", 400);
     const base = day.cells[idx] ?? UNAVAILABLE;

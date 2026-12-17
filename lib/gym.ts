@@ -26,6 +26,7 @@ export interface GymDay { date: string; slots: string[]; cells: string[]; event?
 
 export interface GymData {
   enabled:  boolean;
+  coachEdit: boolean;                 // coaches can change any spot from its menu (not only take open ones)
   password: string;                   // empty = page is closed until the admin sets one
   title:    string;
   intro:    string;
@@ -93,6 +94,7 @@ export const DEFAULTS: GymData = {
   gyms:     GYMS,
   days:     seedDays(),
   claims:   {},
+  coachEdit: true,
 };
 
 export async function getGym(): Promise<GymData> {
@@ -108,6 +110,7 @@ export async function getGym(): Promise<GymData> {
     gyms:   saved?.gyms?.length  ? saved.gyms  : DEFAULTS.gyms,
     days:   Array.isArray(saved?.days) ? saved!.days! : DEFAULTS.days,
     claims: saved?.claims ?? {},
+    coachEdit: saved?.coachEdit !== false,
   };
 }
 
@@ -127,7 +130,7 @@ export function passwordOk(saved: string, given: string): boolean {
 
 /** What a coach may see: never the password. */
 export function publicView(d: GymData) {
-  return { title: d.title, intro: d.intro, teams: d.teams, gyms: d.gyms, days: d.days, claims: d.claims };
+  return { title: d.title, intro: d.intro, teams: d.teams, gyms: d.gyms, days: d.days, claims: d.claims, coachEdit: d.coachEdit !== false };
 }
 
 export const claimKey = (date: string, idx: number) => `${date}|${idx}`;

@@ -30,6 +30,7 @@ export async function POST(req: NextRequest) {
 
   if (body.action === "settings") {
     d.enabled  = !!body.enabled;
+    if (body.coachEdit !== undefined) d.coachEdit = !!body.coachEdit;
     d.password = String(body.password ?? "").trim().slice(0, 80);
     d.title    = String(body.title ?? d.title).slice(0, 120);
     d.intro    = String(body.intro ?? d.intro).slice(0, 600);

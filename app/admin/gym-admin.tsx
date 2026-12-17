@@ -6,7 +6,7 @@ import { tournamentRuns } from "@/lib/gym-runs";
 
 interface Team { name: string; color: string; text: string }
 interface Day { date: string; slots: string[]; cells: string[]; event?: string; events?: string[] }
-interface Data { enabled: boolean; password: string; title: string; intro: string; teams: Team[]; gyms: string[]; days: Day[]; claims: Record<string, string> }
+interface Data { enabled: boolean; coachEdit?: boolean; password: string; title: string; intro: string; teams: Team[]; gyms: string[]; days: Day[]; claims: Record<string, string> }
 
 const UNAVAILABLE = "#";
 const input = "w-full px-3 py-2 rounded-xl bg-white/5 border border-white/15 text-white text-sm focus:outline-none focus:border-blue-500 placeholder:text-gray-600";
@@ -17,6 +17,7 @@ export function GymAdmin({ adminKey }: { adminKey: string }) {
   const [d, setD] = useState<Data | null>(null);
   const [pw, setPw] = useState("");
   const [enabled, setEnabled] = useState(true);
+  const [coachEdit, setCoachEdit] = useState(true);
   const [title, setTitle] = useState("");
   const [intro, setIntro] = useState("");
   const [show, setShow] = useState(false);
@@ -31,7 +32,7 @@ export function GymAdmin({ adminKey }: { adminKey: string }) {
 
   const apply = (x: Data, keepForm = false) => {
     setD(x);
-    if (!keepForm) { setPw(x.password); setEnabled(x.enabled); setTitle(x.title); setIntro(x.intro); }
+    if (!keepForm) { setPw(x.password); setEnabled(x.enabled); setCoachEdit(x.coachEdit !== false); setTitle(x.title); setIntro(x.intro); }
   };
   const load = useCallback(async () => {
     const r = await fetch(url, { cache: "no-store" });
@@ -68,7 +69,7 @@ export function GymAdmin({ adminKey }: { adminKey: string }) {
   }
 
   if (!d) return <div className="text-gray-500 text-sm">Loading...</div>;
-  const dirty = pw !== d.password || enabled !== d.enabled || title !== d.title || intro !== d.intro;
+  const dirty = pw !== d.password || enabled !== d.enabled || coachEdit !== (d.coachEdit !== false) || title !== d.title || intro !== d.intro;
   const dayDirty = !!day && draft.length === day.cells.length && draft.some((c, i) => c !== day.cells[i]);
   const claims = Object.entries(d.claims).map(([k, team]) => { const [date, i] = k.split("|"); return { k, date, idx: Number(i), team }; }).sort((a, b) => a.date.localeCompare(b.date) || a.idx - b.idx);
   const months = [...new Set(scheduleDays.map(x => x.date.slice(0, 7)))];
@@ -78,6 +79,9 @@ export function GymAdmin({ adminKey }: { adminKey: string }) {
       <div className="rounded-xl bg-white/5 border border-white/10 p-4 space-y-3">
         <label className="flex items-center gap-2 text-sm text-gray-200 cursor-pointer w-fit">
           <input type="checkbox" checked={enabled} onChange={e => setEnabled(e.target.checked)} /> Page is open to coaches
+        </label>
+        <label className="flex items-start gap-2 text-sm text-gray-200 cursor-pointer w-fit">
+          <input type="checkbox" className="mt-1" checked={coachEdit} onChange={e => setCoachEdit(e.target.checked)} /> <span>Every spot has a menu for coaches (they can change team-assigned and Not available spots too, with an Undo button).<br /><span className="text-gray-500 text-xs">Turn this off so coaches can only take open spots and give back their own.</span></span>
         </label>
         <div>
           <label className="block text-gray-400 text-xs font-semibold mb-1">Password for coaches</label>
@@ -93,7 +97,7 @@ export function GymAdmin({ adminKey }: { adminKey: string }) {
           <div><label className="block text-gray-400 text-xs font-semibold mb-1">Notice shown above the schedule</label><input className={input} value={intro} onChange={e => setIntro(e.target.value)} /></div>
         </div>
         <div className="flex items-center gap-3">
-          <button type="button" disabled={!dirty} onClick={() => post({ action: "settings", enabled, password: pw, title, intro }, "Saved.")}
+          <button type="button" disabled={!dirty} onClick={() => post({ action: "settings", enabled, coachEdit, password: pw, title, intro }, "Saved.")}
             className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white text-sm font-bold">Save settings</button>
           {note && <span className={`text-sm ${note.bad ? "text-red-400" : "text-emerald-400"}`}>{note.t}</span>}
           <button type="button" disabled={!d.password}

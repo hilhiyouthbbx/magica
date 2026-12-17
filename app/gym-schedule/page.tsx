@@ -9,7 +9,7 @@ import { tournamentRuns, type Run } from "@/lib/gym-runs";
 
 interface Team { name: string; color: string; text: string }
 interface Day { date: string; slots: string[]; cells: string[]; event?: string; events?: string[] }
-interface View { title: string; intro: string; teams: Team[]; gyms: string[]; days: Day[]; claims: Record<string, string> }
+interface View { title: string; intro: string; teams: Team[]; gyms: string[]; days: Day[]; claims: Record<string, string>; coachEdit?: boolean }
 
 const PW_KEY = "hilhi-gym-pw";
 const UNAVAILABLE = "#";
@@ -54,9 +54,9 @@ export default function GymSchedulePage() {
   const [admin, setAdmin] = useState("");           // admin password, kept only while edit mode is on
   const [askAdmin, setAskAdmin] = useState(false);
   const [adminTyped, setAdminTyped] = useState("");
-  const [toast, setToast] = useState<{ t: string; bad?: boolean } | null>(null);
+  const [toast, setToast] = useState<{ t: string; bad?: boolean; undo?: () => void } | null>(null);
   const editing = admin !== "";
-  const flash = useCallback((t: string, bad = false) => { setToast({ t, bad }); setTimeout(() => setToast(null), bad ? 6000 : 3500); }, []);
+  const flash = useCallback((t: string, bad = false, undo?: () => void) => { setToast({ t, bad, undo }); setTimeout(() => setToast(null), bad ? 6000 : undo ? 9000 : 3500); }, []);
   const today = todayPT();
 
   const load = useCallback(async (password: string, quiet = false) => {
@@ -107,15 +107,24 @@ export default function GymSchedulePage() {
     await act("adminEvent", date, 0, undefined, op === "add" ? "Added." : op === "edit" ? "Saved." : "Removed.", { op, index, text });
   }
 
-  async function act(action: "claim" | "release" | "adminSet" | "adminEvent" | "adminTournament", date: string, idx: number, team?: string, done?: string, extra?: Record<string, unknown>) {
+  async function act(action: "claim" | "release" | "coachSet" | "adminSet" | "adminEvent" | "adminTournament", date: string, idx: number, team?: string, done?: string, extra?: Record<string, unknown>): Promise<boolean> {
     setMsg("");
     try {
       const r = await fetch("/api/gym", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, date, idx, team, password: pw, adminKey: action === "adminSet" || action === "adminEvent" || action === "adminTournament" ? admin : undefined, ...extra }) });
       const d = await r.json().catch(() => ({}));
       if (d.days) setView(d);
-      if (!r.ok) { flash(d.error || "Something went wrong. Please try again.", true); return; }
+      if (!r.ok) { flash(d.error || "Something went wrong. Please try again.", true); return false; }
       if (done) flash(done);
-    } catch { flash("Could not reach the server. Please try again.", true); }
+      return true;
+    } catch { flash("Could not reach the server. Please try again.", true); return false; }
+  }
+
+  const spotName = (v: string) => (v === UNAVAILABLE ? "Not available" : v === "" ? "Open" : v);
+  async function changeSpot(who: "admin" | "coach", date: string, idx: number, next: string, prev: string, where: string) {
+    const action = who === "admin" ? "adminSet" : "coachSet";
+    if (await act(action, date, idx, next)) {
+      flash(`${where}: ${spotName(prev)} \u2192 ${spotName(next)}`, false, () => { void act(action, date, idx, prev, "Change undone."); });
+    }
   }
 
   async function unlockAdmin(e: React.FormEvent) {
@@ -192,9 +201,9 @@ export default function GymSchedulePage() {
         <div className="glass rounded-2xl border border-white/10 p-5 space-y-3">
           {view.intro && <p className="text-amber-300 text-sm font-semibold">{view.intro}</p>}
           <p className="text-gray-400 text-sm">
-            To take an <strong className="text-white">open</strong> (white) spot, choose your team from the menu in that spot.
-            You can give back a spot you took with the <strong className="text-white">&times;</strong>. Black spots are not available.
-            Spots in color were assigned and can&apos;t be changed here.
+            {view.coachEdit !== false
+              ? <>Every spot has a menu. Choose <strong className="text-white">Open</strong>, <strong className="text-white">Not available</strong> or a team, and it saves right away. An <strong className="text-white">Undo</strong> button shows at the bottom after each change. Black spots are not available.</>
+              : <>To take an <strong className="text-white">open</strong> (white) spot, choose your team from the menu in that spot. You can give back a spot you took with the <strong className="text-white">&times;</strong>. Black spots are not available. Spots in color were assigned and can&apos;t be changed here.</>}
           </p>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             {view.teams.map(t => (
@@ -276,13 +285,13 @@ export default function GymSchedulePage() {
                             const base = day.cells[idx] ?? UNAVAILABLE;
                             const claimed = base === "" ? view.claims[`${day.date}|${idx}`] || "" : "";
                             const team = base === "" ? claimed : base;
-                            if (editing) {
+                            if (editing || (view.coachEdit !== false && !past)) {
                               const val = base === UNAVAILABLE ? UNAVAILABLE : base === "" ? claimed : base;
                               const look = val === UNAVAILABLE ? { backgroundColor: "#000", color: "#fff" } : val === "" ? { backgroundColor: "#fff", color: "#1f2937" } : teamStyle(val);
                               return (
                                 <select key={idx} value={val} style={look} aria-label={`${gym} ${day.slots[s]}: change this spot`}
-                                  onChange={e => act("adminSet", day.date, idx, e.target.value, "Saved")}
-                                  className="h-9 w-full rounded text-[11px] font-bold px-1 cursor-pointer border-2 border-amber-300">
+                                  onChange={e => changeSpot(editing ? "admin" : "coach", day.date, idx, e.target.value, val, `${gym}, ${dayLabel(day.date)}, ${day.slots[s]}`)}
+                                  className={`h-9 w-full rounded text-[11px] font-bold px-1 cursor-pointer ${editing ? "border-2 border-amber-300" : "border border-white/40"}`}>
                                   <option value={UNAVAILABLE}>Not available</option>
                                   <option value="">Open</option>
                                   {view.teams.map(t => <option key={t.name} value={t.name}>{t.name}</option>)}
@@ -333,7 +342,7 @@ export default function GymSchedulePage() {
         {weeks.length === 0 && <p className="text-gray-400 py-8 text-center">No schedule has been posted for this month yet.</p>}
       </div>
       {toast && (
-        <div role="status" aria-live="polite" className={`fixed bottom-5 left-1/2 -translate-x-1/2 z-50 max-w-[92vw] px-5 py-3 rounded-xl text-sm font-semibold shadow-2xl ${toast.bad ? "bg-red-600 text-white" : "bg-emerald-600 text-white"}`}>{toast.t}</div>
+        <div role="status" aria-live="polite" className={`fixed bottom-5 left-1/2 -translate-x-1/2 z-50 max-w-[92vw] px-5 py-3 rounded-xl text-sm font-semibold shadow-2xl ${toast.bad ? "bg-red-600 text-white" : "bg-emerald-600 text-white"}`}><span>{toast.t}</span>{toast.undo && <button type="button" onClick={() => { const u = toast.undo; setToast(null); u?.(); }} className="ml-3 px-3 py-1 rounded-lg bg-white text-emerald-800 font-black">Undo</button>}</div>
       )}
     </>
   );

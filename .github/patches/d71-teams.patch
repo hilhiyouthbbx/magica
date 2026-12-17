@@ -1,0 +1,333 @@
+diff --git a/app/admin/gym-admin.tsx b/app/admin/gym-admin.tsx
+index 684da9d..b8c12e8 100644
+--- a/app/admin/gym-admin.tsx
++++ b/app/admin/gym-admin.tsx
+@@ -5,7 +5,7 @@ import { Tournaments } from "@/components/gym-tournaments";
+ import { tournamentRuns } from "@/lib/gym-runs";
+ 
+ interface Team { name: string; color: string; text: string }
+-interface Day { date: string; slots: string[]; cells: string[]; event?: string; events?: string[] }
++interface Day { date: string; slots: string[]; cells: string[]; event?: string; events?: string[]; evTeams?: Record<string, string[]> }
+ interface Data { enabled: boolean; coachEdit?: boolean; notify?: boolean; coaches?: { name: string; email: string }[]; password: string; title: string; intro: string; teams: Team[]; gyms: string[]; days: Day[]; claims: Record<string, string> }
+ 
+ const UNAVAILABLE = "#";
+@@ -143,9 +143,9 @@ export function GymAdmin({ adminKey }: { adminKey: string }) {
+         </div>
+       </div>
+ 
+-      <Tournaments runs={tournamentRuns(d.days)}
+-        onSave={(r, old) => post({ action: "tournament", op: old ? "edit" : "add", text: r.text, start: r.start, end: r.end, old: old || undefined }, "Saved.")}
+-        onRemove={r => post({ action: "tournament", op: "remove", text: r.text, start: r.start, end: r.end }, "Removed.")} />
++      <Tournaments runs={tournamentRuns(d.days)} teamNames={d.teams.map(t => t.name)}
++        onSave={(r, old) => post({ action: "tournament", op: old ? "edit" : "add", text: r.text, start: r.start, end: r.end, teams: r.teams, old: old || undefined }, "Saved.")}
++        onRemove={r => post({ action: "tournament", op: "remove", text: r.text, start: r.start, end: r.end, teams: r.teams }, "Removed.")} />
+ 
+       <div className="rounded-xl bg-white/5 border border-white/10 p-4 space-y-3">
+         <h4 className="text-white font-bold text-sm">Change a day</h4>
+diff --git a/app/api/admin/gym/route.ts b/app/api/admin/gym/route.ts
+index 013744d..28a9292 100644
+--- a/app/api/admin/gym/route.ts
++++ b/app/api/admin/gym/route.ts
+@@ -85,7 +85,7 @@ export async function POST(req: NextRequest) {
+     try { await sendEmail(ADMIN_COPY_EMAIL, "TEST: Gym schedule updated", (await import("@/lib/gym-notify")).changeEmailHtml(["Fri, Jan 22 \u00b7 Rosedale \u00b7 6:00pm-7:25pm: Open \u2192 8th-A Boys"], "the admin", "This is a test of the coach change email. It was sent only to this inbox, not to the coaches. A real change looks like this:")); } catch { sent = false; }
+     return NextResponse.json({ ...d, test: { configured: true, sent } }, { headers: { "Cache-Control": "no-store" } });
+   } else if (body.action === "tournament") {
+-    const pick = (o: Record<string, unknown> | undefined) => ({ text: String(o?.text ?? ""), start: String(o?.start ?? ""), end: String(o?.end ?? "") });
++    const pick = (o: Record<string, unknown> | undefined) => ({ text: String(o?.text ?? ""), start: String(o?.start ?? ""), end: String(o?.end ?? ""), teams: Array.isArray(o?.teams) ? (o!.teams as unknown[]).map(String) : [] });
+     const op = body.op === "edit" ? "edit" : body.op === "remove" ? "remove" : "add";
+     const err = applyTournament(d, op, pick(body), body.old ? pick(body.old) : null);
+     if (err) return bad(err);
+diff --git a/app/api/gym/route.ts b/app/api/gym/route.ts
+index 1077d4d..3b78fc1 100644
+--- a/app/api/gym/route.ts
++++ b/app/api/gym/route.ts
+@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
+     if (String(body.adminKey || "") !== (process.env.ADMIN_PASSWORD ?? "hilhi-admin")) return NextResponse.json({ error: "The admin password is not right." }, { status: 401 });
+     const cur = await getGym();
+     const before = snap(cur);
+-    const pick = (o: Record<string, unknown> | undefined) => ({ text: String(o?.text ?? ""), start: String(o?.start ?? ""), end: String(o?.end ?? "") });
++    const pick = (o: Record<string, unknown> | undefined) => ({ text: String(o?.text ?? ""), start: String(o?.start ?? ""), end: String(o?.end ?? ""), teams: Array.isArray(o?.teams) ? (o!.teams as unknown[]).map(String) : [] });
+     const op = body.op === "edit" ? "edit" : body.op === "remove" ? "remove" : "add";
+     const err = applyTournament(cur, op, pick(body), body.old ? pick(body.old) : null);
+     if (err) return NextResponse.json({ error: err, ...publicView(cur) }, { status: 400 });
+diff --git a/app/gym-schedule/page.tsx b/app/gym-schedule/page.tsx
+index 784939d..3566b21 100644
+--- a/app/gym-schedule/page.tsx
++++ b/app/gym-schedule/page.tsx
+@@ -8,7 +8,7 @@ import { Tournaments } from "@/components/gym-tournaments";
+ import { tournamentRuns, type Run } from "@/lib/gym-runs";
+ 
+ interface Team { name: string; color: string; text: string }
+-interface Day { date: string; slots: string[]; cells: string[]; event?: string; events?: string[] }
++interface Day { date: string; slots: string[]; cells: string[]; event?: string; events?: string[]; evTeams?: Record<string, string[]> }
+ interface View { title: string; intro: string; teams: Team[]; gyms: string[]; days: Day[]; claims: Record<string, string>; coachEdit?: boolean }
+ 
+ const PW_KEY = "hilhi-gym-pw";
+@@ -18,7 +18,7 @@ const todayPT = () => new Date().toLocaleDateString("en-CA", { timeZone: "Americ
+ const parse = (d: string) => new Date(d + "T12:00:00");
+ const dayLabel = (d: string) => parse(d).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+ const monthLabel = (m: string) => parse(m + "-01").toLocaleDateString("en-US", { month: "long", year: "numeric" });
+-const evKey = (d: Day) => [...(d.event ? [d.event] : []), ...(d.events || [])].join("|");
++const evKey = (d: Day) => [...(d.event ? [d.event] : []), ...(d.events || [])].map(e => `${e}#${(d.evTeams?.[e] || []).join(",")}`).join("|");
+ const daysApart = (a: string, b: string) => Math.round((parse(b).getTime() - parse(a).getTime()) / 86400000);
+ 
+ /** The same tournament on back-to-back days (a Saturday and Sunday) is one card with the date range.
+@@ -98,7 +98,7 @@ export default function GymSchedulePage() {
+   }
+ 
+   async function tAct(op: "add" | "edit" | "remove", run: Run, old?: Run | null) {
+-    await act("adminTournament", run.start, 0, undefined, op === "remove" ? "Removed." : "Saved.", { op, text: run.text, start: run.start, end: run.end, old: old || undefined });
++    await act("adminTournament", run.start, 0, undefined, op === "remove" ? "Removed." : "Saved.", { op, text: run.text, start: run.start, end: run.end, teams: run.teams, old: old || undefined });
+   }
+ 
+   const evsOf = (day: Day) => [...(day.event ? [day.event] : []), ...(day.events || [])];
+@@ -231,7 +231,7 @@ export default function GymSchedulePage() {
+               <button type="button" onClick={() => setAskAdmin(true)} className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-gray-200 text-xs font-bold">Admin: edit spots and add tournaments / games</button>
+             )}
+           </div>
+-          {editing && <Tournaments runs={runs} onSave={async (r, old) => { await tAct(old ? "edit" : "add", r, old); }} onRemove={r => tAct("remove", r)} />}
++          {editing && <Tournaments runs={runs} teamNames={view.teams.map(t => t.name)} onSave={async (r, old) => { await tAct(old ? "edit" : "add", r, old); }} onRemove={r => tAct("remove", r)} />}
+           <label className="text-sm text-gray-300 flex flex-wrap items-center gap-2">Highlight my team
+             <select value={mark} onChange={e => setMark(e.target.value)} className="px-2 py-1.5 rounded-lg bg-gray-800 border border-white/15 text-white text-sm">
+               <option value="">Show everything</option>
+@@ -260,7 +260,7 @@ export default function GymSchedulePage() {
+                   return (
+                     <div key={day.date} className={`rounded-2xl border border-yellow-300/40 bg-yellow-300 p-4 text-center self-start ${endDate ? "sm:col-span-2" : ""}`}>
+                       <div className="text-black/70 text-xs font-bold">{dayLabel(day.date)}{endDate ? ` \u2013 ${dayLabel(endDate)}` : ""}</div>
+-                      {evs.map((e, i) => <div key={i} className="text-black font-black">{e}</div>)}
++                      {evs.map((e, i) => { const tm = day.evTeams?.[e] || []; return <div key={i} className={mark && tm.length > 0 && !tm.includes(mark) ? "opacity-30" : ""}><div className="text-black font-black">{e}</div>{tm.length > 0 && <div className="text-black/70 text-xs font-bold">{tm.join(" \u00b7 ")}</div>}</div>; })}
+                       {editing && (
+                         <div className="mt-3 text-left rounded-lg bg-[#0b1224] p-2">
+                           <EventEditor events={evs} onAdd={t => evAct("add", day.date, -1, t)} onEdit={(i, t) => evAct("edit", day.date, i, t)} onRemove={i => evAct("remove", day.date, i, "")} />
+@@ -272,7 +272,7 @@ export default function GymSchedulePage() {
+                 return (
+                   <div key={day.date} className={`glass rounded-2xl border border-white/10 p-3 ${past ? "opacity-60" : ""}`}>
+                     <h3 className="text-white font-black text-sm mb-2">{dayLabel(day.date)}{past && <span className="ml-2 text-xs font-semibold text-gray-400">past</span>}</h3>
+-                    {evs.map((e, i) => <div key={i} className="mb-2 rounded-lg bg-yellow-300 text-black text-xs font-black px-2 py-1.5 text-center">{e}</div>)}
++                    {evs.map((e, i) => { const tm = day.evTeams?.[e] || []; return <div key={i} className={`mb-2 rounded-lg bg-yellow-300 text-black text-xs font-black px-2 py-1.5 text-center ${mark && tm.length > 0 && !tm.includes(mark) ? "opacity-30" : ""}`}>{e}{tm.length > 0 && <span className="block text-[10px] font-bold text-black/70">{tm.join(" \u00b7 ")}</span>}</div>; })}
+                     {editing && <EventEditor events={evs} onAdd={t => evAct("add", day.date, -1, t)} onEdit={(i, t) => evAct("edit", day.date, i, t)} onRemove={i => evAct("remove", day.date, i, "")} />}
+                     <div className="grid grid-cols-[84px_1fr_1fr] gap-1 items-stretch">
+                       <div />
+diff --git a/components/gym-tournaments.tsx b/components/gym-tournaments.tsx
+index 438675a..42c89bf 100644
+--- a/components/gym-tournaments.tsx
++++ b/components/gym-tournaments.tsx
+@@ -8,8 +8,9 @@ const range = (r: Run) => (r.start === r.end ? fmt(r.start) : `${fmt(r.start)} 
+ const box = "px-3 py-2 rounded-xl bg-white/5 border border-white/15 text-white text-sm focus:outline-none focus:border-blue-500 placeholder:text-gray-600";
+ 
+ /** Add a tournament or game with a first and last date (weekends included), change it, or remove it. */
+-export function Tournaments({ runs, onSave, onRemove }: {
++export function Tournaments({ runs, teamNames, onSave, onRemove }: {
+   runs: Run[];
++  teamNames: string[];
+   onSave: (r: Run, old: Run | null) => Promise<boolean | void> | boolean | void;
+   onRemove: (r: Run) => void;
+ }) {
+@@ -17,13 +18,14 @@ export function Tournaments({ runs, onSave, onRemove }: {
+   const [start, setStart] = useState("");
+   const [end, setEnd] = useState("");
+   const [old, setOld] = useState<Run | null>(null);
++  const [picked, setPicked] = useState<string[]>([]);
+   const [sure, setSure] = useState("");
+ 
+-  function reset() { setText(""); setStart(""); setEnd(""); setOld(null); }
++  function reset() { setText(""); setStart(""); setEnd(""); setOld(null); setPicked([]); }
+   async function save(e: React.FormEvent) {
+     e.preventDefault();
+     if (!text.trim() || !start) return;
+-    const ok = await onSave({ text: text.trim(), start, end: end && end >= start ? end : start }, old);
++    const ok = await onSave({ text: text.trim(), start, end: end && end >= start ? end : start, teams: picked }, old);
+     if (ok !== false) reset();
+   }
+ 
+@@ -43,6 +45,16 @@ export function Tournaments({ runs, onSave, onRemove }: {
+         <button disabled={!text.trim() || !start} className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white text-sm font-bold">{old ? "Save changes" : "Add tournament"}</button>
+         {old && <button type="button" onClick={reset} className="px-3 py-2 rounded-xl bg-white/10 text-gray-300 text-sm">Cancel</button>}
+       </form>
++      <fieldset className="space-y-1">
++        <legend className="text-[11px] text-gray-400">Teams going <span className="text-gray-500">(leave all unchecked if it&apos;s for every team)</span></legend>
++        <div className="flex flex-wrap gap-2">
++          {teamNames.map(n => (
++            <label key={n} className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer border ${picked.includes(n) ? "bg-yellow-300 text-black border-yellow-300" : "bg-white/5 text-gray-300 border-white/15"}`}>
++              <input type="checkbox" className="sr-only" checked={picked.includes(n)} onChange={() => setPicked(p => (p.includes(n) ? p.filter(x => x !== n) : [...p, n]))} /> {picked.includes(n) ? "\u2713 " : ""}{n}
++            </label>
++          ))}
++        </div>
++      </fieldset>
+       <p className="text-gray-500 text-[11px]">For a one-day game, use the same first and last day. Dates that are not on the gym schedule (like a weekend) are added as yellow tournament cards.</p>
+       {runs.length === 0 && <p className="text-gray-500 text-sm">No tournaments or games yet.</p>}
+       <ul className="space-y-1.5">
+@@ -52,8 +64,9 @@ export function Tournaments({ runs, onSave, onRemove }: {
+             <li key={key} className="flex flex-wrap items-center gap-2 text-sm">
+               <span className="text-black bg-yellow-300 font-bold px-2 py-0.5 rounded">{r.text}</span>
+               <span className="text-gray-300 text-xs">{range(r)}</span>
++              <span className="text-xs font-semibold text-amber-200">{r.teams.length ? r.teams.join(" \u00b7 ") : "All teams"}</span>
+               <span className="ml-auto flex gap-1">
+-                <button type="button" onClick={() => { setOld(r); setText(r.text); setStart(r.start); setEnd(r.end); setSure(""); }} className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-gray-200 text-xs font-semibold">Edit</button>
++                <button type="button" onClick={() => { setOld(r); setText(r.text); setStart(r.start); setEnd(r.end); setPicked(r.teams); setSure(""); }} className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-gray-200 text-xs font-semibold">Edit</button>
+                 {sure === key
+                   ? <button type="button" onClick={() => { setSure(""); onRemove(r); }} className="px-2.5 py-1 rounded-lg bg-red-600 text-white text-xs font-bold">Click again to remove</button>
+                   : <button type="button" onClick={() => setSure(key)} className="px-2.5 py-1 rounded-lg bg-red-500/20 text-red-300 text-xs font-bold">Remove</button>}
+diff --git a/lib/gym-notify.ts b/lib/gym-notify.ts
+index 6db5c36..9b939ac 100644
+--- a/lib/gym-notify.ts
++++ b/lib/gym-notify.ts
+@@ -9,6 +9,8 @@ export const snap = <T,>(d: T): T => JSON.parse(JSON.stringify(d));
+ const label = (date: string) => new Date(date + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+ const name = (v: string) => (v === UNAVAILABLE ? "Not available" : v === "" ? "Open" : v);
+ const MAX_LINES = 40;
++/** Event names with the teams that go, e.g. Spring Classic (6th Boys, 7th Boys). */
++const labelsOf = (day: GymDay) => eventsOf(day).map(e => { const t = day.evTeams?.[e]; return t && t.length ? `${e} (${t.join(", ")})` : e; });
+ 
+ /** Plain-language lines describing every difference between two versions of the schedule. */
+ export function diffSchedule(before: GymData, after: GymData): string[] {
+@@ -19,12 +21,12 @@ export function diffSchedule(before: GymData, after: GymData): string[] {
+     const a = after.days.find(x => x.date === date);
+     if (!b && a) {
+       if (isGymDay(a)) out.push(`${label(date)}: gym day added`);
+-      for (const e of eventsOf(a)) out.push(`${label(date)}: added "${e}"`);
++      for (const e of labelsOf(a)) out.push(`${label(date)}: added "${e}"`);
+       continue;
+     }
+     if (b && !a) {
+       if (isGymDay(b)) out.push(`${label(date)}: gym day removed`);
+-      for (const e of eventsOf(b)) out.push(`${label(date)}: removed "${e}"`);
++      for (const e of labelsOf(b)) out.push(`${label(date)}: removed "${e}"`);
+       continue;
+     }
+     if (!a || !b) continue;
+@@ -37,7 +39,7 @@ export function diffSchedule(before: GymData, after: GymData): string[] {
+     } else if (bg !== ag) {
+       out.push(`${label(date)}: gym spots ${ag ? "added" : "removed"}`);
+     }
+-    const be = eventsOf(b), ae = eventsOf(a);
++    const be = labelsOf(b), ae = labelsOf(a);
+     for (const e of ae) if (!be.includes(e)) out.push(`${label(date)}: added "${e}"`);
+     for (const e of be) if (!ae.includes(e)) out.push(`${label(date)}: removed "${e}"`);
+   }
+diff --git a/lib/gym-runs.ts b/lib/gym-runs.ts
+index 8fe8382..1ab0853 100644
+--- a/lib/gym-runs.ts
++++ b/lib/gym-runs.ts
+@@ -1,26 +1,33 @@
+ // Shared by the gym schedule page and its admin screen (no server code here).
+ 
+-export interface Run { text: string; start: string; end: string }
++export interface Run { text: string; start: string; end: string; teams: string[] }
+ 
+ const nextDay = (a: string) => new Date(Date.parse(a + "T12:00:00Z") + 86400000).toISOString().slice(0, 10);
+ 
+ /** Every tournament or game on the schedule as one entry with its first and last date.
+  *  The same text on back-to-back dates is one tournament (for example Friday to Sunday). */
+-export function tournamentRuns(days: { date: string; event?: string; events?: string[] }[]): Run[] {
+-  const by = new Map<string, string[]>();
++export function tournamentRuns(days: { date: string; event?: string; events?: string[]; evTeams?: Record<string, string[]> }[]): Run[] {
++  // The same name with different teams is a different entry, so each group is keyed by name and teams.
++  const by = new Map<string, { text: string; teams: string[]; dates: string[] }>();
+   for (const d of days) {
+-    for (const t of [...(d.event ? [d.event] : []), ...(d.events || [])]) by.set(t, [...(by.get(t) || []), d.date]);
++    for (const t of [...(d.event ? [d.event] : []), ...(d.events || [])]) {
++      const teams = d.evTeams?.[t] || [];
++      const k = `${t}\u0000${teams.join(",")}`;
++      const g = by.get(k) || { text: t, teams, dates: [] };
++      g.dates.push(d.date);
++      by.set(k, g);
++    }
+   }
+   const out: Run[] = [];
+-  for (const [text, dates] of by) {
++  for (const { text, teams, dates } of by.values()) {
+     const s = [...new Set(dates)].sort();
+     let start = s[0], prev = s[0];
+     for (const x of s.slice(1)) {
+       if (x === nextDay(prev)) { prev = x; continue; }
+-      out.push({ text, start, end: prev });
++      out.push({ text, start, end: prev, teams });
+       start = x; prev = x;
+     }
+-    out.push({ text, start, end: prev });
++    out.push({ text, start, end: prev, teams });
+   }
+   return out.sort((a, b) => a.start.localeCompare(b.start) || a.text.localeCompare(b.text));
+ }
+diff --git a/lib/gym.ts b/lib/gym.ts
+index 8d258c9..3e06187 100644
+--- a/lib/gym.ts
++++ b/lib/gym.ts
+@@ -22,7 +22,7 @@ export interface GymTeam { name: string; color: string; text: string }
+ 
+ /** One date. cells has 10 entries: gym 0 slot 0, gym 0 slot 1, gym 1 slot 0 ...
+  *  "#" = not available (blacked out), "" = open, anything else = the team that has it. */
+-export interface GymDay { date: string; slots: string[]; cells: string[]; event?: string; events?: string[] }
++export interface GymDay { date: string; slots: string[]; cells: string[]; event?: string; events?: string[]; evTeams?: Record<string, string[]> }
+ 
+ export interface GymCoach { name: string; email: string }
+ 
+@@ -184,7 +184,17 @@ export function datesBetween(start: string, end: string): string[] | null {
+   return null;
+ }
+ 
+-type RunInput = { text: string; start: string; end: string };
++type RunInput = { text: string; start: string; end: string; teams?: string[] };
++
++/** Only team names that exist, each once. An empty list means the tournament is for every team. */
++export const cleanTeams = (d: GymData, arr: unknown): string[] =>
++  [...new Set((Array.isArray(arr) ? arr : []).map(x => String(x)))].filter(n => d.teams.some(t => t.name === n));
++
++function setTeams(day: GymDay, text: string, teams: string[]) {
++  const cur = { ...(day.evTeams || {}) };
++  if (teams.length) cur[text] = teams; else delete cur[text];
++  if (Object.keys(cur).length) day.evTeams = cur; else delete day.evTeams;
++}
+ 
+ function addTournament(d: GymData, r: RunInput): string | null {
+   const text = cleanEv(r.text);
+@@ -192,10 +202,11 @@ function addTournament(d: GymData, r: RunInput): string | null {
+   if (!isDate(r.start)) return "Please pick the first day.";
+   const dates = datesBetween(r.start, isDate(r.end) ? r.end : r.start);
+   if (!dates) return "The last day can't be before the first day, and a tournament can be at most 21 days.";
++  const teams = cleanTeams(d, r.teams);
+   for (const date of dates) {
+     const day = d.days.find(x => x.date === date);
+-    if (day && eventsOf(day).includes(text)) continue;
+-    const err = editEvents(d, date, "add", -1, text);
++    if (day && eventsOf(day).includes(text)) { setTeams(day, text, teams); continue; }
++    const err = editEvents(d, date, "add", -1, text, teams);
+     if (err) return err;
+   }
+   return null;
+@@ -229,7 +240,7 @@ export function applyTournament(d: GymData, op: string, run: RunInput, old?: Run
+ 
+ /** Add, edit or remove one tournament/game on a date. Adding to a date that is not on the schedule makes an events-only day.
+  *  Returns an error message, or null when it worked. */
+-export function editEvents(d: GymData, date: string, op: "add" | "edit" | "remove", index: number, text: string): string | null {
++export function editEvents(d: GymData, date: string, op: "add" | "edit" | "remove", index: number, text: string, teams?: string[]): string | null {
+   const t = cleanEv(text);
+   let day = d.days.find(x => x.date === date);
+   if (!day) {
+@@ -243,12 +254,23 @@ export function editEvents(d: GymData, date: string, op: "add" | "edit" | "remov
+   if (op === "add") {
+     if (!t) return "Please type the tournament or game.";
+     list.push(t);
++    if (teams && teams.length) setTeams(day, t, teams);
+   } else {
+     if (!Number.isInteger(index) || index < 0 || index >= list.length) return "Unknown event.";
+-    if (op === "edit") { if (!t) return "Please type the tournament or game."; list[index] = t; }
+-    else list.splice(index, 1);
++    const was = list[index];
++    if (op === "edit") {
++      if (!t) return "Please type the tournament or game.";
++      list[index] = t;
++      // renaming keeps the teams that were chosen
++      const tm = day.evTeams?.[was];
++      if (tm && was !== t) { setTeams(day, was, []); setTeams(day, t, tm); }
++    } else {
++      list.splice(index, 1);
++      if (!list.includes(was)) setTeams(day, was, []);
++    }
+   }
+   delete day.event;
++  list.sort((a, b) => a.localeCompare(b)); // same order on every day
+   day.events = list;
+   if (!isGymDay(day) && list.length === 0) d.days = d.days.filter(x => x !== day);
+   return null;

@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { notifyChange, snap } from "@/lib/gym-notify";
+import { emailConfigured, sendEmail, ADMIN_COPY_EMAIL } from "@/lib/raffle-email";
 import { getGym, saveGym, slotsFor, isDate, editEvents, applyTournament, isGymDay, CELLS, UNAVAILABLE, type GymData } from "@/lib/gym";
 
 export const dynamic = "force-dynamic";
@@ -26,11 +28,13 @@ export async function POST(req: NextRequest) {
   if (!isAdmin(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const body = await req.json().catch(() => ({}));
   const d = await getGym();
+  const before = snap(d);
   const teamNames = new Set(d.teams.map(t => t.name));
 
   if (body.action === "settings") {
     d.enabled  = !!body.enabled;
     if (body.coachEdit !== undefined) d.coachEdit = !!body.coachEdit;
+    if (body.notify !== undefined) d.notify = !!body.notify;
     d.password = String(body.password ?? "").trim().slice(0, 80);
     d.title    = String(body.title ?? d.title).slice(0, 120);
     d.intro    = String(body.intro ?? d.intro).slice(0, 600);
@@ -61,6 +65,25 @@ export async function POST(req: NextRequest) {
     if (!d.days.some(x => x.date === date)) return bad("Unknown date.");
     d.days = d.days.filter(x => x.date !== date);
     dropStaleClaims(d);
+  } else if (body.action === "coaches") {
+    const list = Array.isArray(body.coaches) ? body.coaches : null;
+    if (!list || list.length > 30) return bad("Please send a list of coaches (30 at most).");
+    const out: { name: string; email: string }[] = [];
+    for (const c of list as { name?: unknown; email?: unknown }[]) {
+      const nm = String(c?.name ?? "").replace(/[<>]/g, "").trim().slice(0, 60);
+      const em = String(c?.email ?? "").trim().toLowerCase().slice(0, 120);
+      if (!nm && !em) continue;
+      if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(em)) return bad(`"${em || nm}" is not a valid email address.`);
+      if (out.some(x => x.email === em)) continue;
+      out.push({ name: nm || em, email: em });
+    }
+    d.coaches = out;
+  } else if (body.action === "notifyTest") {
+    // Sends a sample change email to the club inbox only (never to the coaches).
+    if (!emailConfigured()) return NextResponse.json({ ...d, test: { configured: false, sent: false } }, { headers: { "Cache-Control": "no-store" } });
+    let sent = true;
+    try { await sendEmail(ADMIN_COPY_EMAIL, "TEST: Gym schedule updated", (await import("@/lib/gym-notify")).changeEmailHtml(["Fri, Jan 22 \u00b7 Rosedale \u00b7 6:00pm-7:25pm: Open \u2192 8th-A Boys"], "the admin", "This is a test of the coach change email. It was sent only to this inbox, not to the coaches. A real change looks like this:")); } catch { sent = false; }
+    return NextResponse.json({ ...d, test: { configured: true, sent } }, { headers: { "Cache-Control": "no-store" } });
   } else if (body.action === "tournament") {
     const pick = (o: Record<string, unknown> | undefined) => ({ text: String(o?.text ?? ""), start: String(o?.start ?? ""), end: String(o?.end ?? "") });
     const op = body.op === "edit" ? "edit" : body.op === "remove" ? "remove" : "add";
@@ -79,5 +102,6 @@ export async function POST(req: NextRequest) {
     return bad("Unknown action");
   }
   await saveGym(d);
+  await notifyChange(before, d, "the admin");
   return NextResponse.json(d, { headers: { "Cache-Control": "no-store" } });
 }

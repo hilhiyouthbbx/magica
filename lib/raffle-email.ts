@@ -99,7 +99,9 @@ export function ticketEmailHtml(opts: {
 </body></html>`;
 }
 
-export async function sendEmail(to: string, subject: string, html: string) {
+export const emailConfigured = () => !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
+
+export async function sendEmail(to: string, subject: string, html: string, bcc?: string[]) {
   const smtpHost = process.env.SMTP_HOST;
   const smtpUser = process.env.SMTP_USER;
   const smtpPass = process.env.SMTP_PASS;
@@ -108,6 +110,6 @@ export async function sendEmail(to: string, subject: string, html: string) {
     host: smtpHost, port: Number(process.env.SMTP_PORT || 587), secure: false,
     auth: { user: smtpUser, pass: smtpPass },
   });
-  await transporter.sendMail({ from: `"Hilhi Youth Basketball" <${smtpUser}>`, to, subject, html });
+  await transporter.sendMail({ from: `"Hilhi Youth Basketball" <${smtpUser}>`, to, subject, html, ...(bcc && bcc.length ? { bcc } : {}) });
 }
 

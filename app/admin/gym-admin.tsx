@@ -6,7 +6,7 @@ import { tournamentRuns } from "@/lib/gym-runs";
 
 interface Team { name: string; color: string; text: string }
 interface Day { date: string; slots: string[]; cells: string[]; event?: string; events?: string[] }
-interface Data { enabled: boolean; coachEdit?: boolean; password: string; title: string; intro: string; teams: Team[]; gyms: string[]; days: Day[]; claims: Record<string, string> }
+interface Data { enabled: boolean; coachEdit?: boolean; notify?: boolean; coaches?: { name: string; email: string }[]; password: string; title: string; intro: string; teams: Team[]; gyms: string[]; days: Day[]; claims: Record<string, string> }
 
 const UNAVAILABLE = "#";
 const input = "w-full px-3 py-2 rounded-xl bg-white/5 border border-white/15 text-white text-sm focus:outline-none focus:border-blue-500 placeholder:text-gray-600";
@@ -18,6 +18,9 @@ export function GymAdmin({ adminKey }: { adminKey: string }) {
   const [pw, setPw] = useState("");
   const [enabled, setEnabled] = useState(true);
   const [coachEdit, setCoachEdit] = useState(true);
+  const [notify, setNotify] = useState(true);
+  const [coaches, setCoaches] = useState<{ name: string; email: string }[]>([]);
+  const [testMsg, setTestMsg] = useState<{ t: string; bad?: boolean } | null>(null);
   const [title, setTitle] = useState("");
   const [intro, setIntro] = useState("");
   const [show, setShow] = useState(false);
@@ -32,7 +35,7 @@ export function GymAdmin({ adminKey }: { adminKey: string }) {
 
   const apply = (x: Data, keepForm = false) => {
     setD(x);
-    if (!keepForm) { setPw(x.password); setEnabled(x.enabled); setCoachEdit(x.coachEdit !== false); setTitle(x.title); setIntro(x.intro); }
+    if (!keepForm) { setPw(x.password); setEnabled(x.enabled); setCoachEdit(x.coachEdit !== false); setNotify(x.notify !== false); setTitle(x.title); setIntro(x.intro); }
   };
   const load = useCallback(async () => {
     const r = await fetch(url, { cache: "no-store" });
@@ -40,6 +43,8 @@ export function GymAdmin({ adminKey }: { adminKey: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [url]);
   useEffect(() => { load(); }, [load]);
+  const coachesKey = JSON.stringify(d?.coaches || []);
+  useEffect(() => { setCoaches(JSON.parse(coachesKey)); }, [coachesKey]);
 
   const scheduleDays = useMemo(() => (d?.days || []).filter(x => x.cells.length === 10), [d]);
   useEffect(() => {
@@ -69,7 +74,7 @@ export function GymAdmin({ adminKey }: { adminKey: string }) {
   }
 
   if (!d) return <div className="text-gray-500 text-sm">Loading...</div>;
-  const dirty = pw !== d.password || enabled !== d.enabled || coachEdit !== (d.coachEdit !== false) || title !== d.title || intro !== d.intro;
+  const dirty = pw !== d.password || enabled !== d.enabled || coachEdit !== (d.coachEdit !== false) || notify !== (d.notify !== false) || title !== d.title || intro !== d.intro;
   const dayDirty = !!day && draft.length === day.cells.length && draft.some((c, i) => c !== day.cells[i]);
   const claims = Object.entries(d.claims).map(([k, team]) => { const [date, i] = k.split("|"); return { k, date, idx: Number(i), team }; }).sort((a, b) => a.date.localeCompare(b.date) || a.idx - b.idx);
   const months = [...new Set(scheduleDays.map(x => x.date.slice(0, 7)))];
@@ -92,12 +97,15 @@ export function GymAdmin({ adminKey }: { adminKey: string }) {
           </div>
           <p className="text-gray-500 text-xs mt-1">Capital letters don&apos;t matter. With no password, the page stays closed. This password only opens the gym schedule.</p>
         </div>
+        <label className="flex items-start gap-2 text-sm text-gray-200 cursor-pointer w-fit">
+          <input type="checkbox" className="mt-1" checked={notify} onChange={e => setNotify(e.target.checked)} /> <span>Email the coaches whenever the schedule changes<br /><span className="text-gray-500 text-xs">Any change (a coach&apos;s menu, your edits, tournaments) sends one email listing what changed. The coaches are listed below.</span></span>
+        </label>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div><label className="block text-gray-400 text-xs font-semibold mb-1">Page title</label><input className={input} value={title} onChange={e => setTitle(e.target.value)} /></div>
           <div><label className="block text-gray-400 text-xs font-semibold mb-1">Notice shown above the schedule</label><input className={input} value={intro} onChange={e => setIntro(e.target.value)} /></div>
         </div>
         <div className="flex items-center gap-3">
-          <button type="button" disabled={!dirty} onClick={() => post({ action: "settings", enabled, coachEdit, password: pw, title, intro }, "Saved.")}
+          <button type="button" disabled={!dirty} onClick={() => post({ action: "settings", enabled, coachEdit, notify, password: pw, title, intro }, "Saved.")}
             className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white text-sm font-bold">Save settings</button>
           {note && <span className={`text-sm ${note.bad ? "text-red-400" : "text-emerald-400"}`}>{note.t}</span>}
           <button type="button" disabled={!d.password}
@@ -109,6 +117,29 @@ export function GymAdmin({ adminKey }: { adminKey: string }) {
             }}
             className="ml-auto px-3 py-1.5 rounded-lg bg-amber-400 disabled:opacity-40 text-black text-xs font-bold">Open the schedule to edit any spot</button>
           <a href="/gym-schedule" target="_blank" rel="noreferrer" className="text-blue-300 text-xs underline">Open the page</a>
+        </div>
+      </div>
+
+      <div className="rounded-xl bg-white/5 border border-white/10 p-4 space-y-2">
+        <h4 className="text-white font-bold text-sm">Coaches who get the change emails ({coaches.filter(c => c.email.trim()).length})</h4>
+        <p className="text-gray-500 text-xs">The emails go out with everyone on Bcc, so coaches don&apos;t see each other&apos;s addresses. A copy also goes to info@hilhiyouthbbx.com.</p>
+        {coaches.map((c, i) => (
+          <div key={i} className="flex flex-wrap gap-2">
+            <input className={`${input} sm:w-56`} value={c.name} placeholder="Name" aria-label="Coach name" onChange={e => setCoaches(p => p.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
+            <input className={`${input} flex-1 min-w-[220px]`} value={c.email} placeholder="Email" aria-label="Coach email" onChange={e => setCoaches(p => p.map((x, j) => (j === i ? { ...x, email: e.target.value } : x)))} />
+            <button type="button" onClick={() => setCoaches(p => p.filter((_, j) => j !== i))} className="px-3 rounded-xl bg-red-500/20 text-red-300 text-xs font-bold">Remove</button>
+          </div>
+        ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={() => setCoaches(p => [...p, { name: "", email: "" }])} className="px-3 py-2 rounded-xl bg-white/10 text-gray-200 text-xs font-semibold">+ Add a coach</button>
+          <button type="button" disabled={JSON.stringify(coaches) === coachesKey} onClick={() => post({ action: "coaches", coaches }, "Coaches saved.")} className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white text-sm font-bold">Save coaches</button>
+          <button type="button" onClick={async () => {
+            setTestMsg(null);
+            const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "notifyTest" }) });
+            const j = await r.json().catch(() => ({}));
+            setTestMsg(!r.ok ? { t: "Could not send the test.", bad: true } : !j.test?.configured ? { t: "Email is not set up on the site yet.", bad: true } : j.test.sent ? { t: "Test sent to info@hilhiyouthbbx.com (only to that inbox). Check it, including spam." } : { t: "The test email failed to send.", bad: true });
+          }} className="px-3 py-2 rounded-xl bg-white/10 text-gray-200 text-xs font-semibold">Send me a test email</button>
+          {testMsg && <span className={`text-xs ${testMsg.bad ? "text-red-400" : "text-emerald-400"}`}>{testMsg.t}</span>}
         </div>
       </div>
 

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { notifyChange, snap } from "@/lib/gym-notify";
 import { getGym, saveGym, passwordOk, publicView, claimKey, cellTeam, todayPT, editEvents, applyTournament, isGymDay, CELLS, UNAVAILABLE } from "@/lib/gym";
 
 export const dynamic = "force-dynamic";
@@ -25,11 +26,13 @@ export async function POST(req: NextRequest) {
   if (body.action === "adminTournament") {
     if (String(body.adminKey || "") !== (process.env.ADMIN_PASSWORD ?? "hilhi-admin")) return NextResponse.json({ error: "The admin password is not right." }, { status: 401 });
     const cur = await getGym();
+    const before = snap(cur);
     const pick = (o: Record<string, unknown> | undefined) => ({ text: String(o?.text ?? ""), start: String(o?.start ?? ""), end: String(o?.end ?? "") });
     const op = body.op === "edit" ? "edit" : body.op === "remove" ? "remove" : "add";
     const err = applyTournament(cur, op, pick(body), body.old ? pick(body.old) : null);
     if (err) return NextResponse.json({ error: err, ...publicView(cur) }, { status: 400 });
     await saveGym(cur);
+    await notifyChange(before, cur, "the admin");
     return NextResponse.json(publicView(cur), { headers: { "Cache-Control": "no-store" } });
   }
 
@@ -37,10 +40,12 @@ export async function POST(req: NextRequest) {
   if (body.action === "adminEvent") {
     if (String(body.adminKey || "") !== (process.env.ADMIN_PASSWORD ?? "hilhi-admin")) return NextResponse.json({ error: "The admin password is not right." }, { status: 401 });
     const cur = await getGym();
+    const before = snap(cur);
     const op = body.op === "edit" ? "edit" : body.op === "remove" ? "remove" : "add";
     const err = editEvents(cur, date, op, Number(body.index), String(body.text ?? ""));
     if (err) return NextResponse.json({ error: err, ...publicView(cur) }, { status: 400 });
     await saveGym(cur);
+    await notifyChange(before, cur, "the admin");
     return NextResponse.json(publicView(cur), { headers: { "Cache-Control": "no-store" } });
   }
 
@@ -51,6 +56,7 @@ export async function POST(req: NextRequest) {
   if (body.action === "adminSet") {
     if (String(body.adminKey || "") !== (process.env.ADMIN_PASSWORD ?? "hilhi-admin")) return NextResponse.json({ error: "The admin password is not right." }, { status: 401 });
     const cur = await getGym();
+    const before = snap(cur);
     const target = cur.days.find(x => x.date === date && isGymDay(x));
     const value = String(body.team ?? "");
     if (!target) return NextResponse.json({ error: "Unknown date.", ...publicView(cur) }, { status: 400 });
@@ -59,11 +65,13 @@ export async function POST(req: NextRequest) {
     const rest = { ...cur.claims }; delete rest[claimKey(date, idx)];
     cur.claims = rest;
     await saveGym(cur);
+    await notifyChange(before, cur, "the admin");
     return NextResponse.json(publicView(cur), { headers: { "Cache-Control": "no-store" } });
   }
 
   // Always re-read just before writing so two coaches choosing at once keep each other's spots.
   const fresh = await getGym();
+  const beforeFresh = snap(fresh);
   const day = fresh.days.find(x => x.date === date && isGymDay(x));
   if (!day) return NextResponse.json({ error: "Unknown date.", ...publicView(fresh) }, { status: 400 });
   if (date < todayPT()) return NextResponse.json({ error: "That date has already passed.", ...publicView(fresh) }, { status: 400 });
@@ -110,5 +118,6 @@ export async function POST(req: NextRequest) {
   }
 
   await saveGym(fresh);
+  await notifyChange(beforeFresh, fresh, "a coach (from the schedule page)");
   return NextResponse.json(publicView(fresh), { headers: { "Cache-Control": "no-store" } });
 }

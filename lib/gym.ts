@@ -24,8 +24,12 @@ export interface GymTeam { name: string; color: string; text: string }
  *  "#" = not available (blacked out), "" = open, anything else = the team that has it. */
 export interface GymDay { date: string; slots: string[]; cells: string[]; event?: string; events?: string[] }
 
+export interface GymCoach { name: string; email: string }
+
 export interface GymData {
   enabled:  boolean;
+  notify:   boolean;                  // email the coaches when the schedule changes
+  coaches:  GymCoach[];               // who gets the change emails (never sent to the browser)
   coachEdit: boolean;                 // coaches can change any spot from its menu (not only take open ones)
   password: string;                   // empty = page is closed until the admin sets one
   title:    string;
@@ -85,8 +89,19 @@ export function seedDays(): GymDay[] {
   return days.sort((a, b) => a.date.localeCompare(b.date));
 }
 
+export const DEFAULT_COACHES: GymCoach[] = [
+  { name: "Dustin DeGroot", email: "dustin.degroot@gmail.com" },
+  { name: "Mandy Eischen",  email: "eischens@gmail.com" },
+  { name: "Damian Acosta",  email: "damianbarber503@gmail.com" },
+  { name: "Dylan Kem",      email: "kem.dylan@gmail.com" },
+  { name: "Alijah Castillo", email: "castilloalijah47@gmail.com" },
+  { name: "Andrew Castillo", email: "ajking402@gmail.com" },
+];
+
 export const DEFAULTS: GymData = {
   enabled:  true,
+  notify:   true,
+  coaches:  DEFAULT_COACHES,
   password: "",
   title:    "Youth Gym Schedule",
   intro:    "Black spots are not available. Coaches can take an open spot by choosing their team in that spot.",
@@ -111,6 +126,8 @@ export async function getGym(): Promise<GymData> {
     days:   Array.isArray(saved?.days) ? saved!.days! : DEFAULTS.days,
     claims: saved?.claims ?? {},
     coachEdit: saved?.coachEdit !== false,
+    notify:    saved?.notify !== false,
+    coaches:   Array.isArray(saved?.coaches) ? saved!.coaches! : DEFAULT_COACHES,
   };
 }
 

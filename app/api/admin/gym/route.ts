@@ -85,7 +85,7 @@ export async function POST(req: NextRequest) {
     try { await sendEmail(ADMIN_COPY_EMAIL, "TEST: Gym schedule updated", (await import("@/lib/gym-notify")).changeEmailHtml(["Fri, Jan 22 \u00b7 Rosedale \u00b7 6:00pm-7:25pm: Open \u2192 8th-A Boys"], "the admin", "This is a test of the coach change email. It was sent only to this inbox, not to the coaches. A real change looks like this:")); } catch { sent = false; }
     return NextResponse.json({ ...d, test: { configured: true, sent } }, { headers: { "Cache-Control": "no-store" } });
   } else if (body.action === "tournament") {
-    const pick = (o: Record<string, unknown> | undefined) => ({ text: String(o?.text ?? ""), start: String(o?.start ?? ""), end: String(o?.end ?? "") });
+    const pick = (o: Record<string, unknown> | undefined) => ({ text: String(o?.text ?? ""), start: String(o?.start ?? ""), end: String(o?.end ?? ""), teams: Array.isArray(o?.teams) ? (o!.teams as unknown[]).map(String) : [] });
     const op = body.op === "edit" ? "edit" : body.op === "remove" ? "remove" : "add";
     const err = applyTournament(d, op, pick(body), body.old ? pick(body.old) : null);
     if (err) return bad(err);

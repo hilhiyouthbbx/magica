@@ -8,7 +8,7 @@ import { Tournaments } from "@/components/gym-tournaments";
 import { tournamentRuns, type Run } from "@/lib/gym-runs";
 
 interface Team { name: string; color: string; text: string }
-interface Day { date: string; slots: string[]; cells: string[]; event?: string; events?: string[] }
+interface Day { date: string; slots: string[]; cells: string[]; event?: string; events?: string[]; evTeams?: Record<string, string[]> }
 interface View { title: string; intro: string; teams: Team[]; gyms: string[]; days: Day[]; claims: Record<string, string>; coachEdit?: boolean }
 
 const PW_KEY = "hilhi-gym-pw";
@@ -18,7 +18,7 @@ const todayPT = () => new Date().toLocaleDateString("en-CA", { timeZone: "Americ
 const parse = (d: string) => new Date(d + "T12:00:00");
 const dayLabel = (d: string) => parse(d).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 const monthLabel = (m: string) => parse(m + "-01").toLocaleDateString("en-US", { month: "long", year: "numeric" });
-const evKey = (d: Day) => [...(d.event ? [d.event] : []), ...(d.events || [])].join("|");
+const evKey = (d: Day) => [...(d.event ? [d.event] : []), ...(d.events || [])].map(e => `${e}#${(d.evTeams?.[e] || []).join(",")}`).join("|");
 const daysApart = (a: string, b: string) => Math.round((parse(b).getTime() - parse(a).getTime()) / 86400000);
 
 /** The same tournament on back-to-back days (a Saturday and Sunday) is one card with the date range.
@@ -98,7 +98,7 @@ export default function GymSchedulePage() {
   }
 
   async function tAct(op: "add" | "edit" | "remove", run: Run, old?: Run | null) {
-    await act("adminTournament", run.start, 0, undefined, op === "remove" ? "Removed." : "Saved.", { op, text: run.text, start: run.start, end: run.end, old: old || undefined });
+    await act("adminTournament", run.start, 0, undefined, op === "remove" ? "Removed." : "Saved.", { op, text: run.text, start: run.start, end: run.end, teams: run.teams, old: old || undefined });
   }
 
   const evsOf = (day: Day) => [...(day.event ? [day.event] : []), ...(day.events || [])];
@@ -231,7 +231,7 @@ export default function GymSchedulePage() {
               <button type="button" onClick={() => setAskAdmin(true)} className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-gray-200 text-xs font-bold">Admin: edit spots and add tournaments / games</button>
             )}
           </div>
-          {editing && <Tournaments runs={runs} onSave={async (r, old) => { await tAct(old ? "edit" : "add", r, old); }} onRemove={r => tAct("remove", r)} />}
+          {editing && <Tournaments runs={runs} teamNames={view.teams.map(t => t.name)} onSave={async (r, old) => { await tAct(old ? "edit" : "add", r, old); }} onRemove={r => tAct("remove", r)} />}
           <label className="text-sm text-gray-300 flex flex-wrap items-center gap-2">Highlight my team
             <select value={mark} onChange={e => setMark(e.target.value)} className="px-2 py-1.5 rounded-lg bg-gray-800 border border-white/15 text-white text-sm">
               <option value="">Show everything</option>
@@ -260,7 +260,7 @@ export default function GymSchedulePage() {
                   return (
                     <div key={day.date} className={`rounded-2xl border border-yellow-300/40 bg-yellow-300 p-4 text-center self-start ${endDate ? "sm:col-span-2" : ""}`}>
                       <div className="text-black/70 text-xs font-bold">{dayLabel(day.date)}{endDate ? ` \u2013 ${dayLabel(endDate)}` : ""}</div>
-                      {evs.map((e, i) => <div key={i} className="text-black font-black">{e}</div>)}
+                      {evs.map((e, i) => { const tm = day.evTeams?.[e] || []; return <div key={i} className={mark && tm.length > 0 && !tm.includes(mark) ? "opacity-30" : ""}><div className="text-black font-black">{e}</div>{tm.length > 0 && <div className="text-black/70 text-xs font-bold">{tm.join(" \u00b7 ")}</div>}</div>; })}
                       {editing && (
                         <div className="mt-3 text-left rounded-lg bg-[#0b1224] p-2">
                           <EventEditor events={evs} onAdd={t => evAct("add", day.date, -1, t)} onEdit={(i, t) => evAct("edit", day.date, i, t)} onRemove={i => evAct("remove", day.date, i, "")} />
@@ -272,7 +272,7 @@ export default function GymSchedulePage() {
                 return (
                   <div key={day.date} className={`glass rounded-2xl border border-white/10 p-3 ${past ? "opacity-60" : ""}`}>
                     <h3 className="text-white font-black text-sm mb-2">{dayLabel(day.date)}{past && <span className="ml-2 text-xs font-semibold text-gray-400">past</span>}</h3>
-                    {evs.map((e, i) => <div key={i} className="mb-2 rounded-lg bg-yellow-300 text-black text-xs font-black px-2 py-1.5 text-center">{e}</div>)}
+                    {evs.map((e, i) => { const tm = day.evTeams?.[e] || []; return <div key={i} className={`mb-2 rounded-lg bg-yellow-300 text-black text-xs font-black px-2 py-1.5 text-center ${mark && tm.length > 0 && !tm.includes(mark) ? "opacity-30" : ""}`}>{e}{tm.length > 0 && <span className="block text-[10px] font-bold text-black/70">{tm.join(" \u00b7 ")}</span>}</div>; })}
                     {editing && <EventEditor events={evs} onAdd={t => evAct("add", day.date, -1, t)} onEdit={(i, t) => evAct("edit", day.date, i, t)} onRemove={i => evAct("remove", day.date, i, "")} />}
                     <div className="grid grid-cols-[84px_1fr_1fr] gap-1 items-stretch">
                       <div />

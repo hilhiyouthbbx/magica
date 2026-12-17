@@ -22,7 +22,7 @@ export interface GymTeam { name: string; color: string; text: string }
 
 /** One date. cells has 10 entries: gym 0 slot 0, gym 0 slot 1, gym 1 slot 0 ...
  *  "#" = not available (blacked out), "" = open, anything else = the team that has it. */
-export interface GymDay { date: string; slots: string[]; cells: string[]; event?: string; events?: string[] }
+export interface GymDay { date: string; slots: string[]; cells: string[]; event?: string; events?: string[]; evTeams?: Record<string, string[]> }
 
 export interface GymCoach { name: string; email: string }
 
@@ -184,7 +184,17 @@ export function datesBetween(start: string, end: string): string[] | null {
   return null;
 }
 
-type RunInput = { text: string; start: string; end: string };
+type RunInput = { text: string; start: string; end: string; teams?: string[] };
+
+/** Only team names that exist, each once. An empty list means the tournament is for every team. */
+export const cleanTeams = (d: GymData, arr: unknown): string[] =>
+  [...new Set((Array.isArray(arr) ? arr : []).map(x => String(x)))].filter(n => d.teams.some(t => t.name === n));
+
+function setTeams(day: GymDay, text: string, teams: string[]) {
+  const cur = { ...(day.evTeams || {}) };
+  if (teams.length) cur[text] = teams; else delete cur[text];
+  if (Object.keys(cur).length) day.evTeams = cur; else delete day.evTeams;
+}
 
 function addTournament(d: GymData, r: RunInput): string | null {
   const text = cleanEv(r.text);
@@ -192,10 +202,11 @@ function addTournament(d: GymData, r: RunInput): string | null {
   if (!isDate(r.start)) return "Please pick the first day.";
   const dates = datesBetween(r.start, isDate(r.end) ? r.end : r.start);
   if (!dates) return "The last day can't be before the first day, and a tournament can be at most 21 days.";
+  const teams = cleanTeams(d, r.teams);
   for (const date of dates) {
     const day = d.days.find(x => x.date === date);
-    if (day && eventsOf(day).includes(text)) continue;
-    const err = editEvents(d, date, "add", -1, text);
+    if (day && eventsOf(day).includes(text)) { setTeams(day, text, teams); continue; }
+    const err = editEvents(d, date, "add", -1, text, teams);
     if (err) return err;
   }
   return null;
@@ -229,7 +240,7 @@ export function applyTournament(d: GymData, op: string, run: RunInput, old?: Run
 
 /** Add, edit or remove one tournament/game on a date. Adding to a date that is not on the schedule makes an events-only day.
  *  Returns an error message, or null when it worked. */
-export function editEvents(d: GymData, date: string, op: "add" | "edit" | "remove", index: number, text: string): string | null {
+export function editEvents(d: GymData, date: string, op: "add" | "edit" | "remove", index: number, text: string, teams?: string[]): string | null {
   const t = cleanEv(text);
   let day = d.days.find(x => x.date === date);
   if (!day) {
@@ -243,12 +254,23 @@ export function editEvents(d: GymData, date: string, op: "add" | "edit" | "remov
   if (op === "add") {
     if (!t) return "Please type the tournament or game.";
     list.push(t);
+    if (teams && teams.length) setTeams(day, t, teams);
   } else {
     if (!Number.isInteger(index) || index < 0 || index >= list.length) return "Unknown event.";
-    if (op === "edit") { if (!t) return "Please type the tournament or game."; list[index] = t; }
-    else list.splice(index, 1);
+    const was = list[index];
+    if (op === "edit") {
+      if (!t) return "Please type the tournament or game.";
+      list[index] = t;
+      // renaming keeps the teams that were chosen
+      const tm = day.evTeams?.[was];
+      if (tm && was !== t) { setTeams(day, was, []); setTeams(day, t, tm); }
+    } else {
+      list.splice(index, 1);
+      if (!list.includes(was)) setTeams(day, was, []);
+    }
   }
   delete day.event;
+  list.sort((a, b) => a.localeCompare(b)); // same order on every day
   day.events = list;
   if (!isGymDay(day) && list.length === 0) d.days = d.days.filter(x => x !== day);
   return null;

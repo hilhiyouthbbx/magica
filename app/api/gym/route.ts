@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
     if (String(body.adminKey || "") !== (process.env.ADMIN_PASSWORD ?? "hilhi-admin")) return NextResponse.json({ error: "The admin password is not right." }, { status: 401 });
     const cur = await getGym();
     const before = snap(cur);
-    const pick = (o: Record<string, unknown> | undefined) => ({ text: String(o?.text ?? ""), start: String(o?.start ?? ""), end: String(o?.end ?? "") });
+    const pick = (o: Record<string, unknown> | undefined) => ({ text: String(o?.text ?? ""), start: String(o?.start ?? ""), end: String(o?.end ?? ""), teams: Array.isArray(o?.teams) ? (o!.teams as unknown[]).map(String) : [] });
     const op = body.op === "edit" ? "edit" : body.op === "remove" ? "remove" : "add";
     const err = applyTournament(cur, op, pick(body), body.old ? pick(body.old) : null);
     if (err) return NextResponse.json({ error: err, ...publicView(cur) }, { status: 400 });

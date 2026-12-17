@@ -9,6 +9,8 @@ export const snap = <T,>(d: T): T => JSON.parse(JSON.stringify(d));
 const label = (date: string) => new Date(date + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 const name = (v: string) => (v === UNAVAILABLE ? "Not available" : v === "" ? "Open" : v);
 const MAX_LINES = 40;
+/** Event names with the teams that go, e.g. Spring Classic (6th Boys, 7th Boys). */
+const labelsOf = (day: GymDay) => eventsOf(day).map(e => { const t = day.evTeams?.[e]; return t && t.length ? `${e} (${t.join(", ")})` : e; });
 
 /** Plain-language lines describing every difference between two versions of the schedule. */
 export function diffSchedule(before: GymData, after: GymData): string[] {
@@ -19,12 +21,12 @@ export function diffSchedule(before: GymData, after: GymData): string[] {
     const a = after.days.find(x => x.date === date);
     if (!b && a) {
       if (isGymDay(a)) out.push(`${label(date)}: gym day added`);
-      for (const e of eventsOf(a)) out.push(`${label(date)}: added "${e}"`);
+      for (const e of labelsOf(a)) out.push(`${label(date)}: added "${e}"`);
       continue;
     }
     if (b && !a) {
       if (isGymDay(b)) out.push(`${label(date)}: gym day removed`);
-      for (const e of eventsOf(b)) out.push(`${label(date)}: removed "${e}"`);
+      for (const e of labelsOf(b)) out.push(`${label(date)}: removed "${e}"`);
       continue;
     }
     if (!a || !b) continue;
@@ -37,7 +39,7 @@ export function diffSchedule(before: GymData, after: GymData): string[] {
     } else if (bg !== ag) {
       out.push(`${label(date)}: gym spots ${ag ? "added" : "removed"}`);
     }
-    const be = eventsOf(b), ae = eventsOf(a);
+    const be = labelsOf(b), ae = labelsOf(a);
     for (const e of ae) if (!be.includes(e)) out.push(`${label(date)}: added "${e}"`);
     for (const e of be) if (!ae.includes(e)) out.push(`${label(date)}: removed "${e}"`);
   }

@@ -5,7 +5,7 @@ import { Tournaments } from "@/components/gym-tournaments";
 import { tournamentRuns } from "@/lib/gym-runs";
 
 interface Team { name: string; color: string; text: string }
-interface Day { date: string; slots: string[]; cells: string[]; event?: string; events?: string[] }
+interface Day { date: string; slots: string[]; cells: string[]; event?: string; events?: string[]; evTeams?: Record<string, string[]> }
 interface Data { enabled: boolean; coachEdit?: boolean; notify?: boolean; coaches?: { name: string; email: string }[]; password: string; title: string; intro: string; teams: Team[]; gyms: string[]; days: Day[]; claims: Record<string, string> }
 
 const UNAVAILABLE = "#";
@@ -143,9 +143,9 @@ export function GymAdmin({ adminKey }: { adminKey: string }) {
         </div>
       </div>
 
-      <Tournaments runs={tournamentRuns(d.days)}
-        onSave={(r, old) => post({ action: "tournament", op: old ? "edit" : "add", text: r.text, start: r.start, end: r.end, old: old || undefined }, "Saved.")}
-        onRemove={r => post({ action: "tournament", op: "remove", text: r.text, start: r.start, end: r.end }, "Removed.")} />
+      <Tournaments runs={tournamentRuns(d.days)} teamNames={d.teams.map(t => t.name)}
+        onSave={(r, old) => post({ action: "tournament", op: old ? "edit" : "add", text: r.text, start: r.start, end: r.end, teams: r.teams, old: old || undefined }, "Saved.")}
+        onRemove={r => post({ action: "tournament", op: "remove", text: r.text, start: r.start, end: r.end, teams: r.teams }, "Removed.")} />
 
       <div className="rounded-xl bg-white/5 border border-white/10 p-4 space-y-3">
         <h4 className="text-white font-bold text-sm">Change a day</h4>

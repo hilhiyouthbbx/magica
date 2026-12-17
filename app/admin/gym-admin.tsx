@@ -96,7 +96,15 @@ export function GymAdmin({ adminKey }: { adminKey: string }) {
           <button type="button" disabled={!dirty} onClick={() => post({ action: "settings", enabled, password: pw, title, intro }, "Saved.")}
             className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white text-sm font-bold">Save settings</button>
           {note && <span className={`text-sm ${note.bad ? "text-red-400" : "text-emerald-400"}`}>{note.t}</span>}
-          <a href="/gym-schedule" target="_blank" rel="noreferrer" className="ml-auto text-blue-300 text-xs underline">Open the page</a>
+          <button type="button" disabled={!d.password}
+            onClick={() => {
+              // The new tab gets a copy of this tab's session storage, so it opens already signed in with edit mode on.
+              try { sessionStorage.setItem("hilhi-gym-pw", d.password); sessionStorage.setItem("hilhi-gym-admin", adminKey); } catch { /* ignore */ }
+              window.open("/gym-schedule?edit=1", "_blank");
+              try { sessionStorage.removeItem("hilhi-gym-admin"); } catch { /* ignore */ }
+            }}
+            className="ml-auto px-3 py-1.5 rounded-lg bg-amber-400 disabled:opacity-40 text-black text-xs font-bold">Open the schedule to edit any spot</button>
+          <a href="/gym-schedule" target="_blank" rel="noreferrer" className="text-blue-300 text-xs underline">Open the page</a>
         </div>
       </div>
 

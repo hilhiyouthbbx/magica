@@ -76,6 +76,14 @@ export default function GymSchedulePage() {
     if (saved) load(saved, true); else fetch("/api/gym").then(r => { if (r.status === 403) setClosed(true); }).catch(() => {});
   }, [load]);
 
+  // Opened from the admin screen with ?edit=1: go straight into edit mode (the admin screen passes its key to this tab only).
+  useEffect(() => {
+    let key = "";
+    try { key = sessionStorage.getItem("hilhi-gym-admin") || ""; } catch { /* ignore */ }
+    if (!key || new URLSearchParams(window.location.search).get("edit") !== "1") return;
+    fetch(`/api/admin/gym?key=${encodeURIComponent(key)}`, { cache: "no-store" }).then(r => { if (r.ok) setAdmin(key); }).catch(() => {});
+  }, []);
+
   // keep the spots fresh while the page stays open
   useEffect(() => {
     if (!view || !pw) return;
@@ -201,7 +209,7 @@ export default function GymSchedulePage() {
             {editing ? (
               <div className="flex flex-wrap items-center gap-3">
                 <span className="text-amber-300 text-sm font-bold">Admin edit mode: every spot has a menu (Not available, Open or a team). Changes save right away.</span>
-                <button type="button" onClick={() => setAdmin("")} className="px-4 py-1.5 rounded-lg bg-amber-400 text-black text-sm font-bold">Done</button>
+                <button type="button" onClick={() => { setAdmin(""); try { sessionStorage.removeItem("hilhi-gym-admin"); } catch { /* ignore */ } }} className="px-4 py-1.5 rounded-lg bg-amber-400 text-black text-sm font-bold">Done</button>
               </div>
             ) : askAdmin ? (
               <form onSubmit={unlockAdmin} className="flex flex-wrap items-center gap-2">

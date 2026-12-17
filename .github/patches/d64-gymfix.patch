@@ -1,0 +1,432 @@
+diff --git a/app/admin/gym-admin.tsx b/app/admin/gym-admin.tsx
+index 4f0c232..810d4ce 100644
+--- a/app/admin/gym-admin.tsx
++++ b/app/admin/gym-admin.tsx
+@@ -3,7 +3,7 @@
+ import { useCallback, useEffect, useMemo, useState } from "react";
+ 
+ interface Team { name: string; color: string; text: string }
+-interface Day { date: string; slots: string[]; cells: string[]; event?: string }
++interface Day { date: string; slots: string[]; cells: string[]; event?: string; events?: string[] }
+ interface Data { enabled: boolean; password: string; title: string; intro: string; teams: Team[]; gyms: string[]; days: Day[]; claims: Record<string, string> }
+ 
+ const UNAVAILABLE = "#";
+@@ -23,6 +23,8 @@ export function GymAdmin({ adminKey }: { adminKey: string }) {
+   const [draft, setDraft] = useState<string[]>([]);
+   const [newDate, setNewDate] = useState("");
+   const [newEvent, setNewEvent] = useState("");
++  const [evText, setEvText] = useState("");
++  const eventsOf = (x: Day) => [...(x.event ? [x.event] : []), ...(x.events || [])];
+   const url = `/api/admin/gym?key=${encodeURIComponent(adminKey)}`;
+ 
+   const apply = (x: Data, keepForm = false) => {
+@@ -36,7 +38,7 @@ export function GymAdmin({ adminKey }: { adminKey: string }) {
+   }, [url]);
+   useEffect(() => { load(); }, [load]);
+ 
+-  const scheduleDays = useMemo(() => (d?.days || []).filter(x => !x.event), [d]);
++  const scheduleDays = useMemo(() => (d?.days || []).filter(x => x.cells.length === 10), [d]);
+   useEffect(() => {
+     if (!scheduleDays.length) return;
+     if (!date || !scheduleDays.some(x => x.date === date)) {
+@@ -131,6 +133,20 @@ export function GymAdmin({ adminKey }: { adminKey: string }) {
+                 </div>
+               ))}
+             </div>
++            <div className="rounded-lg border border-amber-300/40 p-3 space-y-2">
++              <div className="text-amber-300 text-xs font-bold">Tournaments / games on this day (yellow banners)</div>
++              {eventsOf(day).length === 0 && <p className="text-gray-500 text-xs">None yet.</p>}
++              {eventsOf(day).map((e, i) => (
++                <div key={`${i}-${e}`} className="flex gap-2">
++                  <input defaultValue={e} aria-label="Tournament or game" onBlur={ev => { const v = ev.target.value.trim(); if (v && v !== e) post({ action: "event", op: "edit", date: day.date, index: i, text: v }, "Saved."); }} className={input} />
++                  <button type="button" onClick={() => post({ action: "event", op: "remove", date: day.date, index: i }, "Removed.")} className="px-3 rounded-xl bg-red-500/20 text-red-300 text-xs font-bold">Remove</button>
++                </div>
++              ))}
++              <div className="flex gap-2">
++                <input value={evText} onChange={e => setEvText(e.target.value)} placeholder="Add a tournament or game" aria-label="Add a tournament or game" className={input} />
++                <button type="button" disabled={!evText.trim()} onClick={async () => { if (await post({ action: "event", op: "add", date: day.date, text: evText }, "Added.")) setEvText(""); }} className="px-4 rounded-xl bg-blue-600 disabled:opacity-40 text-white text-sm font-bold">Add</button>
++              </div>
++            </div>
+             <div className="flex flex-wrap items-center gap-2">
+               <button type="button" disabled={!dayDirty} onClick={() => post({ action: "setDay", date: day.date, cells: draft }, "Day saved.")} className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white text-sm font-bold">Save day</button>
+               <button type="button" onClick={() => setDraft(draft.map(() => ""))} className="px-3 py-2 rounded-xl bg-white/10 text-gray-200 text-xs font-semibold">Set all open</button>
+@@ -144,12 +160,12 @@ export function GymAdmin({ adminKey }: { adminKey: string }) {
+       </div>
+ 
+       <div className="rounded-xl bg-white/5 border border-white/10 p-4 space-y-2">
+-        <h4 className="text-white font-bold text-sm">Add a day or a weekend event</h4>
+-        <p className="text-gray-500 text-xs">A new day starts with every spot Not available. Fill in an event name (for example &quot;Spring Classic @ Hilhi&quot;) to add a yellow event banner instead.</p>
++        <h4 className="text-white font-bold text-sm">Add a gym day or a tournament / game</h4>
++        <p className="text-gray-500 text-xs">Leave the event name empty to add a gym day (every spot starts Not available). Type an event, for example &quot;Spring Classic @ Hilhi&quot; or &quot;Game vs. Aloha 6:00&quot;, to add a yellow banner on that date, even a date that already has gym spots.</p>
+         <div className="flex flex-wrap gap-2">
+           <input type="date" className={`${input} sm:w-48`} value={newDate} onChange={e => setNewDate(e.target.value)} aria-label="New date" />
+-          <input className={`${input} sm:w-72`} value={newEvent} onChange={e => setNewEvent(e.target.value)} placeholder="Event name (leave empty for a gym day)" />
+-          <button type="button" disabled={!newDate} onClick={async () => { if (await post({ action: "addDay", date: newDate, event: newEvent }, "Day added.")) { if (!newEvent.trim()) setDate(newDate); setNewDate(""); setNewEvent(""); } }}
++          <input className={`${input} sm:w-72`} value={newEvent} onChange={e => setNewEvent(e.target.value)} placeholder="Tournament or game (leave empty for a gym day)" />
++          <button type="button" disabled={!newDate} onClick={async () => { if (await post({ action: "addDay", date: newDate, event: newEvent }, newEvent.trim() ? "Event added." : "Day added.")) { if (!newEvent.trim()) setDate(newDate); setNewDate(""); setNewEvent(""); } }}
+             className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white text-sm font-bold">Add</button>
+         </div>
+       </div>
+diff --git a/app/api/admin/gym/route.ts b/app/api/admin/gym/route.ts
+index b0fd8b4..75dbbeb 100644
+--- a/app/api/admin/gym/route.ts
++++ b/app/api/admin/gym/route.ts
+@@ -1,5 +1,5 @@
+ import { NextRequest, NextResponse } from "next/server";
+-import { getGym, saveGym, slotsFor, isDate, CELLS, UNAVAILABLE, type GymData } from "@/lib/gym";
++import { getGym, saveGym, slotsFor, isDate, editEvents, isGymDay, CELLS, UNAVAILABLE, type GymData } from "@/lib/gym";
+ 
+ export const dynamic = "force-dynamic";
+ 
+@@ -11,7 +11,7 @@ function dropStaleClaims(d: GymData) {
+   const keep: Record<string, string> = {};
+   for (const [k, team] of Object.entries(d.claims)) {
+     const [date, i] = k.split("|");
+-    const day = d.days.find(x => x.date === date && !x.event);
++    const day = d.days.find(x => x.date === date && isGymDay(x));
+     if (day && day.cells[Number(i)] === "") keep[k] = team;
+   }
+   d.claims = keep;
+@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
+     d.title    = String(body.title ?? d.title).slice(0, 120);
+     d.intro    = String(body.intro ?? d.intro).slice(0, 600);
+   } else if (body.action === "setDay") {
+-    const day = d.days.find(x => x.date === String(body.date || "") && !x.event);
++    const day = d.days.find(x => x.date === String(body.date || "") && isGymDay(x));
+     if (!day) return bad("Unknown date.");
+     const cells = body.cells;
+     if (!Array.isArray(cells) || cells.length !== CELLS || !cells.every((c: unknown) => typeof c === "string" && (c === "" || c === UNAVAILABLE || teamNames.has(c)))) return bad("Bad schedule.");
+@@ -43,15 +43,27 @@ export async function POST(req: NextRequest) {
+   } else if (body.action === "addDay") {
+     const date = body.date;
+     if (!isDate(date)) return bad("Please pick a date.");
+-    if (d.days.some(x => x.date === date)) return bad("That date is already on the schedule.");
+     const event = String(body.event ?? "").trim().slice(0, 80);
+-    d.days.push(event ? { date, slots: [], cells: [], event } : { date, slots: slotsFor(date), cells: Array(CELLS).fill(UNAVAILABLE) });
+-    d.days.sort((a, b) => a.date.localeCompare(b.date));
++    if (event) {
++      // A tournament or game goes on any date, including one that already has gym spots.
++      const err = editEvents(d, date, "add", -1, event);
++      if (err) return bad(err);
++    } else {
++      const ex = d.days.find(x => x.date === date);
++      if (ex && isGymDay(ex)) return bad("That date is already on the schedule.");
++      if (ex) { ex.slots = slotsFor(date); ex.cells = Array(CELLS).fill(UNAVAILABLE); }
++      else d.days.push({ date, slots: slotsFor(date), cells: Array(CELLS).fill(UNAVAILABLE) });
++      d.days.sort((a, b) => a.date.localeCompare(b.date));
++    }
+   } else if (body.action === "removeDay") {
+     const date = String(body.date || "");
+     if (!d.days.some(x => x.date === date)) return bad("Unknown date.");
+     d.days = d.days.filter(x => x.date !== date);
+     dropStaleClaims(d);
++  } else if (body.action === "event") {
++    const op = body.op === "edit" ? "edit" : body.op === "remove" ? "remove" : "add";
++    const err = editEvents(d, String(body.date || ""), op, Number(body.index), String(body.text ?? ""));
++    if (err) return bad(err);
+   } else if (body.action === "releaseClaim") {
+     const rest = { ...d.claims }; delete rest[`${String(body.date || "")}|${Number(body.idx)}`];
+     d.claims = rest;
+diff --git a/app/api/gym/route.ts b/app/api/gym/route.ts
+index 828954f..1cd45b1 100644
+--- a/app/api/gym/route.ts
++++ b/app/api/gym/route.ts
+@@ -1,5 +1,5 @@
+ import { NextRequest, NextResponse } from "next/server";
+-import { getGym, saveGym, passwordOk, publicView, claimKey, cellTeam, todayPT, CELLS, UNAVAILABLE } from "@/lib/gym";
++import { getGym, saveGym, passwordOk, publicView, claimKey, cellTeam, todayPT, editEvents, isGymDay, CELLS, UNAVAILABLE } from "@/lib/gym";
+ 
+ export const dynamic = "force-dynamic";
+ 
+@@ -21,12 +21,38 @@ export async function POST(req: NextRequest) {
+   if (!passwordOk(d.password, String(body.password || ""))) return wrong();
+ 
+   const date = String(body.date || "");
++  // Admin: add, edit or remove a tournament or game on any date.
++  if (body.action === "adminEvent") {
++    if (String(body.adminKey || "") !== (process.env.ADMIN_PASSWORD ?? "hilhi-admin")) return NextResponse.json({ error: "The admin password is not right." }, { status: 401 });
++    const cur = await getGym();
++    const op = body.op === "edit" ? "edit" : body.op === "remove" ? "remove" : "add";
++    const err = editEvents(cur, date, op, Number(body.index), String(body.text ?? ""));
++    if (err) return NextResponse.json({ error: err, ...publicView(cur) }, { status: 400 });
++    await saveGym(cur);
++    return NextResponse.json(publicView(cur), { headers: { "Cache-Control": "no-store" } });
++  }
++
+   const idx = Number(body.idx);
+   if (!Number.isInteger(idx) || idx < 0 || idx >= CELLS) return NextResponse.json({ error: "Unknown spot." }, { status: 400 });
+ 
++  // Admin: change any spot, including ones assigned to a team or blacked out (past dates too).
++  if (body.action === "adminSet") {
++    if (String(body.adminKey || "") !== (process.env.ADMIN_PASSWORD ?? "hilhi-admin")) return NextResponse.json({ error: "The admin password is not right." }, { status: 401 });
++    const cur = await getGym();
++    const target = cur.days.find(x => x.date === date && isGymDay(x));
++    const value = String(body.team ?? "");
++    if (!target) return NextResponse.json({ error: "Unknown date.", ...publicView(cur) }, { status: 400 });
++    if (!(value === "" || value === UNAVAILABLE || cur.teams.some(t => t.name === value))) return NextResponse.json({ error: "Unknown team.", ...publicView(cur) }, { status: 400 });
++    target.cells[idx] = value;
++    const rest = { ...cur.claims }; delete rest[claimKey(date, idx)];
++    cur.claims = rest;
++    await saveGym(cur);
++    return NextResponse.json(publicView(cur), { headers: { "Cache-Control": "no-store" } });
++  }
++
+   // Always re-read just before writing so two coaches choosing at once keep each other's spots.
+   const fresh = await getGym();
+-  const day = fresh.days.find(x => x.date === date && !x.event);
++  const day = fresh.days.find(x => x.date === date && isGymDay(x));
+   if (!day) return NextResponse.json({ error: "Unknown date.", ...publicView(fresh) }, { status: 400 });
+   if (date < todayPT()) return NextResponse.json({ error: "That date has already passed.", ...publicView(fresh) }, { status: 400 });
+   const key = claimKey(date, idx);
+diff --git a/app/gym-schedule/page.tsx b/app/gym-schedule/page.tsx
+index 9e29b0d..9a9428e 100644
+--- a/app/gym-schedule/page.tsx
++++ b/app/gym-schedule/page.tsx
+@@ -6,7 +6,7 @@ import { Navbar } from "@/components/navbar";
+ import { Footer } from "@/components/footer";
+ 
+ interface Team { name: string; color: string; text: string }
+-interface Day { date: string; slots: string[]; cells: string[]; event?: string }
++interface Day { date: string; slots: string[]; cells: string[]; event?: string; events?: string[] }
+ interface View { title: string; intro: string; teams: Team[]; gyms: string[]; days: Day[]; claims: Record<string, string> }
+ 
+ const PW_KEY = "hilhi-gym-pw";
+@@ -30,6 +30,12 @@ export default function GymSchedulePage() {
+   const [busy, setBusy] = useState(false);
+   const [month, setMonth] = useState("");
+   const [mark, setMark] = useState("");
++  const [admin, setAdmin] = useState("");           // admin password, kept only while edit mode is on
++  const [askAdmin, setAskAdmin] = useState(false);
++  const [adminTyped, setAdminTyped] = useState("");
++  const [toast, setToast] = useState<{ t: string; bad?: boolean } | null>(null);
++  const editing = admin !== "";
++  const flash = useCallback((t: string, bad = false) => { setToast({ t, bad }); setTimeout(() => setToast(null), bad ? 6000 : 3500); }, []);
+   const today = todayPT();
+ 
+   const load = useCallback(async (password: string, quiet = false) => {
+@@ -62,12 +68,31 @@ export default function GymSchedulePage() {
+     setBusy(false);
+   }
+ 
+-  async function act(action: "claim" | "release", date: string, idx: number, team?: string) {
++  const evsOf = (day: Day) => [...(day.event ? [day.event] : []), ...(day.events || [])];
++
++  async function evAct(op: "add" | "edit" | "remove", date: string, index: number, text: string) {
++    await act("adminEvent", date, 0, undefined, op === "add" ? "Added." : op === "edit" ? "Saved." : "Removed.", { op, index, text });
++  }
++
++  async function act(action: "claim" | "release" | "adminSet" | "adminEvent", date: string, idx: number, team?: string, done?: string, extra?: Record<string, unknown>) {
+     setMsg("");
+-    const r = await fetch("/api/gym", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, date, idx, team, password: pw }) });
+-    const d = await r.json().catch(() => ({}));
+-    if (d.days) setView(d);
+-    if (!r.ok) setMsg(d.error || "Something went wrong. Please try again.");
++    try {
++      const r = await fetch("/api/gym", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, date, idx, team, password: pw, adminKey: action === "adminSet" || action === "adminEvent" ? admin : undefined, ...extra }) });
++      const d = await r.json().catch(() => ({}));
++      if (d.days) setView(d);
++      if (!r.ok) { flash(d.error || "Something went wrong. Please try again.", true); return; }
++      if (done) flash(done);
++    } catch { flash("Could not reach the server. Please try again.", true); }
++  }
++
++  async function unlockAdmin(e: React.FormEvent) {
++    e.preventDefault();
++    const key = adminTyped.trim();
++    try {
++      const r = await fetch(`/api/admin/gym?key=${encodeURIComponent(key)}`, { cache: "no-store" });
++      if (!r.ok) { flash("That admin password is not right.", true); return; }
++      setAdmin(key); setAskAdmin(false); setAdminTyped("");
++    } catch { flash("Could not reach the server. Please try again.", true); }
+   }
+ 
+   const months = useMemo(() => [...new Set((view?.days || []).map(d => d.date.slice(0, 7)))].sort(), [view]);
+@@ -133,7 +158,7 @@ export default function GymSchedulePage() {
+         <div className="glass rounded-2xl border border-white/10 p-5 space-y-3">
+           {view.intro && <p className="text-amber-300 text-sm font-semibold">{view.intro}</p>}
+           <p className="text-gray-400 text-sm">
+-            To take an <strong className="text-white">open</strong> (white) spot, choose your team from the menu in that spot and confirm.
++            To take an <strong className="text-white">open</strong> (white) spot, choose your team from the menu in that spot.
+             You can give back a spot you took with the <strong className="text-white">&times;</strong>. Black spots are not available.
+             Spots in color were assigned and can&apos;t be changed here.
+           </p>
+@@ -146,6 +171,23 @@ export default function GymSchedulePage() {
+             <span className="flex items-center gap-1.5 text-xs text-gray-300"><span className="inline-block w-3.5 h-3.5 rounded bg-white" /> Open</span>
+             <span className="flex items-center gap-1.5 text-xs text-gray-300"><span className="inline-block w-3.5 h-3.5 rounded bg-black border border-white/30" /> Not available</span>
+           </div>
++          <div className="border-t border-white/10 pt-3">
++            {editing ? (
++              <div className="flex flex-wrap items-center gap-3">
++                <span className="text-amber-300 text-sm font-bold">Admin edit mode: every spot has a menu (Not available, Open or a team). Changes save right away.</span>
++                <button type="button" onClick={() => setAdmin("")} className="px-4 py-1.5 rounded-lg bg-amber-400 text-black text-sm font-bold">Done</button>
++              </div>
++            ) : askAdmin ? (
++              <form onSubmit={unlockAdmin} className="flex flex-wrap items-center gap-2">
++                <input type="password" autoFocus value={adminTyped} onChange={e => setAdminTyped(e.target.value)} placeholder="Admin password" aria-label="Admin password"
++                  className="px-3 py-2 rounded-lg bg-white/5 border border-white/15 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500" />
++                <button disabled={!adminTyped.trim()} className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-bold disabled:opacity-40">Unlock</button>
++                <button type="button" onClick={() => { setAskAdmin(false); setAdminTyped(""); }} className="px-3 py-2 rounded-lg bg-white/10 text-gray-300 text-sm">Cancel</button>
++              </form>
++            ) : (
++              <button type="button" onClick={() => setAskAdmin(true)} className="text-xs text-gray-500 hover:text-gray-300 underline">Admin: edit every spot</button>
++            )}
++          </div>
+           <label className="text-sm text-gray-300 flex flex-wrap items-center gap-2">Highlight my team
+             <select value={mark} onChange={e => setMark(e.target.value)} className="px-2 py-1.5 rounded-lg bg-gray-800 border border-white/15 text-white text-sm">
+               <option value="">Show everything</option>
+@@ -169,17 +211,25 @@ export default function GymSchedulePage() {
+             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+               {days.map(day => {
+                 const past = day.date < today;
+-                if (day.event) {
++                const evs = evsOf(day);
++                if (day.cells.length !== 10) {
+                   return (
+                     <div key={day.date} className="rounded-2xl border border-yellow-300/40 bg-yellow-300 p-4 text-center self-start">
+                       <div className="text-black/70 text-xs font-bold">{dayLabel(day.date)}</div>
+-                      <div className="text-black font-black">{day.event}</div>
++                      {evs.map((e, i) => <div key={i} className="text-black font-black">{e}</div>)}
++                      {editing && (
++                        <div className="mt-3 text-left rounded-lg bg-[#0b1224] p-2">
++                          <EventEditor events={evs} onAdd={t => evAct("add", day.date, -1, t)} onEdit={(i, t) => evAct("edit", day.date, i, t)} onRemove={i => evAct("remove", day.date, i, "")} />
++                        </div>
++                      )}
+                     </div>
+                   );
+                 }
+                 return (
+                   <div key={day.date} className={`glass rounded-2xl border border-white/10 p-3 ${past ? "opacity-60" : ""}`}>
+                     <h3 className="text-white font-black text-sm mb-2">{dayLabel(day.date)}{past && <span className="ml-2 text-xs font-semibold text-gray-400">past</span>}</h3>
++                    {evs.map((e, i) => <div key={i} className="mb-2 rounded-lg bg-yellow-300 text-black text-xs font-black px-2 py-1.5 text-center">{e}</div>)}
++                    {editing && <EventEditor events={evs} onAdd={t => evAct("add", day.date, -1, t)} onEdit={(i, t) => evAct("edit", day.date, i, t)} onRemove={i => evAct("remove", day.date, i, "")} />}
+                     <div className="grid grid-cols-[84px_1fr_1fr] gap-1 items-stretch">
+                       <div />
+                       {day.slots.map(s => <div key={s} className="text-[10px] text-gray-300 text-center font-semibold bg-white/10 rounded py-1 leading-tight">{s}</div>)}
+@@ -191,6 +241,19 @@ export default function GymSchedulePage() {
+                             const base = day.cells[idx] ?? UNAVAILABLE;
+                             const claimed = base === "" ? view.claims[`${day.date}|${idx}`] || "" : "";
+                             const team = base === "" ? claimed : base;
++                            if (editing) {
++                              const val = base === UNAVAILABLE ? UNAVAILABLE : base === "" ? claimed : base;
++                              const look = val === UNAVAILABLE ? { backgroundColor: "#000", color: "#fff" } : val === "" ? { backgroundColor: "#fff", color: "#1f2937" } : teamStyle(val);
++                              return (
++                                <select key={idx} value={val} style={look} aria-label={`${gym} ${day.slots[s]}: change this spot`}
++                                  onChange={e => act("adminSet", day.date, idx, e.target.value, "Saved")}
++                                  className="h-9 w-full rounded text-[11px] font-bold px-1 cursor-pointer border-2 border-amber-300">
++                                  <option value={UNAVAILABLE}>Not available</option>
++                                  <option value="">Open</option>
++                                  {view.teams.map(t => <option key={t.name} value={t.name}>{t.name}</option>)}
++                                </select>
++                              );
++                            }
+                             if (base === UNAVAILABLE) {
+                               return <div key={idx} className="h-9 rounded bg-black border border-white/15" role="img" aria-label={`${gym} ${day.slots[s]}: not available`} title="Not available" />;
+                             }
+@@ -202,7 +265,7 @@ export default function GymSchedulePage() {
+                                   <span>{team}</span>
+                                   {claimed && !past && (
+                                     <button type="button" aria-label={`Give back ${gym} ${day.slots[s]}`} title="Give back this spot"
+-                                      onClick={() => { if (confirm(`Give back ${gym}, ${dayLabel(day.date)}, ${day.slots[s]} (${team})?`)) act("release", day.date, idx); }}
++                                      onClick={() => act("release", day.date, idx, undefined, "Spot given back")}
+                                       className="ml-0.5 px-1 rounded bg-black/30 hover:bg-black/50 text-white text-xs leading-none">&times;</button>
+                                   )}
+                                 </div>
+@@ -212,7 +275,7 @@ export default function GymSchedulePage() {
+                               <select key={idx} value="" disabled={past} aria-label={`${gym} ${day.slots[s]}: open, choose your team`}
+                                 onChange={e => {
+                                   const t = e.target.value; e.target.value = "";
+-                                  if (t && confirm(`Take ${gym} on ${dayLabel(day.date)}, ${day.slots[s]}, for ${t}?`)) act("claim", day.date, idx, t);
++                                  if (t) act("claim", day.date, idx, t, `Taken for ${t}: ${gym}, ${dayLabel(day.date)}, ${day.slots[s]}. Tap the × to give it back.`);
+                                 }}
+                                 className="h-9 w-full rounded bg-white text-gray-800 text-[11px] font-semibold px-1 disabled:opacity-60 cursor-pointer">
+                                 <option value="">Open</option>
+@@ -231,6 +294,30 @@ export default function GymSchedulePage() {
+         ))}
+         {weeks.length === 0 && <p className="text-gray-400 py-8 text-center">No schedule has been posted for this month yet.</p>}
+       </div>
++      {toast && (
++        <div role="status" aria-live="polite" className={`fixed bottom-5 left-1/2 -translate-x-1/2 z-50 max-w-[92vw] px-5 py-3 rounded-xl text-sm font-semibold shadow-2xl ${toast.bad ? "bg-red-600 text-white" : "bg-emerald-600 text-white"}`}>{toast.t}</div>
++      )}
+     </>
+   );
+ }
++
++function EventEditor({ events, onAdd, onEdit, onRemove }: { events: string[]; onAdd: (t: string) => void; onEdit: (i: number, t: string) => void; onRemove: (i: number) => void }) {
++  const [t, setT] = useState("");
++  return (
++    <div className="mb-2 rounded-lg border border-amber-300/50 p-2 space-y-1">
++      <div className="text-amber-300 text-[10px] font-bold uppercase tracking-wide">Tournaments / games on this day</div>
++      {events.map((e, i) => (
++        <div key={`${i}-${e}`} className="flex gap-1">
++          <input defaultValue={e} aria-label="Tournament or game" onBlur={ev => { const v = ev.target.value.trim(); if (v && v !== e) onEdit(i, v); }}
++            className="min-w-0 flex-1 px-2 py-1 rounded bg-yellow-300 text-black text-xs font-bold" />
++          <button type="button" aria-label="Remove this tournament or game" onClick={() => onRemove(i)} className="px-2 rounded bg-red-600 text-white text-xs font-bold">&times;</button>
++        </div>
++      ))}
++      <form onSubmit={ev => { ev.preventDefault(); if (t.trim()) { onAdd(t.trim()); setT(""); } }} className="flex gap-1">
++        <input value={t} onChange={ev => setT(ev.target.value)} placeholder="Add a tournament or game" aria-label="Add a tournament or game"
++          className="min-w-0 flex-1 px-2 py-1 rounded bg-white/10 border border-white/20 text-white text-xs placeholder-gray-500" />
++        <button disabled={!t.trim()} className="px-3 rounded bg-blue-600 text-white text-xs font-bold disabled:opacity-40">Add</button>
++      </form>
++    </div>
++  );
++}
+diff --git a/lib/gym.ts b/lib/gym.ts
+index ea0de3d..9a690f4 100644
+--- a/lib/gym.ts
++++ b/lib/gym.ts
+@@ -22,7 +22,7 @@ export interface GymTeam { name: string; color: string; text: string }
+ 
+ /** One date. cells has 10 entries: gym 0 slot 0, gym 0 slot 1, gym 1 slot 0 ...
+  *  "#" = not available (blacked out), "" = open, anything else = the team that has it. */
+-export interface GymDay { date: string; slots: string[]; cells: string[]; event?: string }
++export interface GymDay { date: string; slots: string[]; cells: string[]; event?: string; events?: string[] }
+ 
+ export interface GymData {
+   enabled:  boolean;
+@@ -80,7 +80,7 @@ const EVENTS: [string, string][] = [
+ 
+ export function seedDays(): GymDay[] {
+   const days: GymDay[] = SEED.map(([date, s]) => ({ date, slots: slotsFor(date), cells: s.split("").map(c => CODE[c]) }));
+-  EVENTS.forEach(([date, event]) => days.push({ date, slots: [], cells: [], event }));
++  EVENTS.forEach(([date, event]) => days.push({ date, slots: [], cells: [], events: [event] }));
+   return days.sort((a, b) => a.date.localeCompare(b.date));
+ }
+ 
+@@ -143,3 +143,36 @@ export const isDate = (s: unknown): s is string => typeof s === "string" && /^\d
+ 
+ /** Today's date in Oregon (YYYY-MM-DD). */
+ export const todayPT = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
++
++/** A day with gym spots has all 10 cells; a day with only events has none. */
++export const isGymDay = (day: GymDay) => day.cells.length === CELLS;
++
++/** Tournaments and games shown on a date (older saved data kept one text in "event"). */
++export const eventsOf = (day: GymDay): string[] => [...(day.event ? [day.event] : []), ...(day.events || [])];
++
++/** Add, edit or remove one tournament/game on a date. Adding to a date that is not on the schedule makes an events-only day.
++ *  Returns an error message, or null when it worked. */
++export function editEvents(d: GymData, date: string, op: "add" | "edit" | "remove", index: number, text: string): string | null {
++  const t = text.replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 80);
++  let day = d.days.find(x => x.date === date);
++  if (!day) {
++    if (op !== "add" || !isDate(date)) return "Unknown date.";
++    if (!t) return "Please type the tournament or game.";
++    day = { date, slots: [], cells: [], events: [] };
++    d.days.push(day);
++    d.days.sort((a, b) => a.date.localeCompare(b.date));
++  }
++  const list = eventsOf(day);
++  if (op === "add") {
++    if (!t) return "Please type the tournament or game.";
++    list.push(t);
++  } else {
++    if (!Number.isInteger(index) || index < 0 || index >= list.length) return "Unknown event.";
++    if (op === "edit") { if (!t) return "Please type the tournament or game."; list[index] = t; }
++    else list.splice(index, 1);
++  }
++  delete day.event;
++  day.events = list;
++  if (!isGymDay(day) && list.length === 0) d.days = d.days.filter(x => x !== day);
++  return null;
++}

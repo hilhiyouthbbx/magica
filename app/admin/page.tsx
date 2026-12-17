@@ -634,6 +634,7 @@ import { TryoutCheckin } from "./tryout-checkin";
 import { RosterEditor } from "./roster-editor";
 import { YouthTeamsEditor } from "./youth-teams-editor";
 import { ConcessionsAdmin } from "./concessions-admin";
+import { GymAdmin } from "./gym-admin";
 import { MerchStockAdmin } from "./merch-stock-admin";
 import { DEFAULT_BUILD, type BuildSettings } from "@/lib/merch-build";
 import { saleActive } from "@/lib/merch-sale";
@@ -1577,6 +1578,7 @@ function PagesTab({ adminKey }: { adminKey: string }) {
             <IF label="Contact"        value={n.labelContact      ?? ""} onChange={setN("labelContact")      as (v:string)=>void} ph="Contact" />
             <IF label="HS Roster"      value={n.labelHSRoster     ?? ""} onChange={setN("labelHSRoster")     as (v:string)=>void} ph="HS Roster" />
             <IF label="Concessions"    value={n.labelConcessions  ?? ""} onChange={setN("labelConcessions")  as (v:string)=>void} ph="Concessions" />
+            <IF label="Gym Schedule"    value={n.labelGym          ?? ""} onChange={setN("labelGym")          as (v:string)=>void} ph="Gym Schedule" />
             <IF label="HS Schedule"    value={n.labelHSSchedule   ?? ""} onChange={setN("labelHSSchedule")   as (v:string)=>void} ph="HS Schedule" />
           </div>
           <label className="flex items-center gap-2 mt-3 text-sm text-gray-200 cursor-pointer w-fit">
@@ -1599,6 +1601,7 @@ function PagesTab({ adminKey }: { adminKey: string }) {
             <Toggle label="HS Schedule"    checked={n.showHSSchedule   ?? true} onChange={v => { setN("showHSSchedule")(v);   save("navbar", { navbar: { ...n, showHSSchedule: v } }); }} />
             <Toggle label="HS Roster"      checked={n.showHSRoster     ?? true} onChange={v => { setN("showHSRoster")(v);     save("navbar", { navbar: { ...n, showHSRoster: v } }); }} />
             <Toggle label="Concessions"    checked={n.showConcessions  ?? true} onChange={v => { setN("showConcessions")(v);  save("navbar", { navbar: { ...n, showConcessions: v } }); }} />
+            <Toggle label="Gym Schedule"   checked={n.showGym          ?? true} onChange={v => { setN("showGym")(v);          save("navbar", { navbar: { ...n, showGym: v } }); }} />
             <Toggle label="Merch"          checked={n.showMerch        ?? true} onChange={v => { setN("showMerch")(v);        save("navbar", { navbar: { ...n, showMerch: v } }); }} />
             <Toggle label="Film Room"      checked={n.showFilmRoom     ?? true} onChange={v => { setN("showFilmRoom")(v);     save("navbar", { navbar: { ...n, showFilmRoom: v } }); }} />
             <Toggle label="Contact"        checked={n.showContact      ?? true} onChange={v => { setN("showContact")(v);      save("navbar", { navbar: { ...n, showContact: v } }); }} />
@@ -1921,6 +1924,10 @@ function PagesTab({ adminKey }: { adminKey: string }) {
 
       <Section openId={section} setOpenId={setSection} id="concessions" title="🍿 Concession Sign-Up (parent password)">
         <ConcessionsAdmin adminKey={adminKey} />
+      </Section>
+
+      <Section openId={section} setOpenId={setSection} id="gym" title="🏟️ Youth Gym Schedule (coaches password)">
+        <GymAdmin adminKey={adminKey} />
       </Section>
 
       <Section openId={section} setOpenId={setSection} id="youthTeams" title="👟 2026-2027 Youth Teams" badge="Live">

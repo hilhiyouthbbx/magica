@@ -18,6 +18,7 @@ const DEFAULTS: Record<string, string> = {
   labelContact:      "Contact",
   labelHSRoster:     "HS Roster",
   labelConcessions:  "Concessions",
+  labelGym:          "Gym Schedule",
   labelHSSchedule:   "HS Schedule",
 };
 
@@ -33,6 +34,7 @@ interface NavConfig {
   showHSSchedule:    boolean;
   showHSRoster:      boolean;
   showConcessions:   boolean;
+  showGym:           boolean;
   showMerch:         boolean;
   showFilmRoom:      boolean;
   showContact:       boolean;
@@ -50,6 +52,7 @@ interface NavConfig {
   labelContact:      string;
   labelHSRoster:     string;
   labelConcessions:  string;
+  labelGym:          string;
   labelHSSchedule:   string;
   stackLabels:       boolean;
 }
@@ -85,12 +88,12 @@ export function Navbar() {
     showTryouts:  true,
     showHome: true, showAbout: true, showPrograms: true, showCamps: true,
     showTournaments: true, showYouthCoaches: true, showHSCoaches: true,
-    showHSSchedule: true, showHSRoster: true, showConcessions: true, showMerch: true, showFilmRoom: true, showContact: true,
+    showHSSchedule: true, showHSRoster: true, showConcessions: true, showGym: true, showMerch: true, showFilmRoom: true, showContact: true,
     showRegisterCta: true,
     labelHome: "", labelAbout: "", labelPrograms: "", labelCamps: "",
     labelTournaments: "", labelTryout: "", labelYouthCoaches: "",
     labelHSCoaches: "", labelMerch: "", labelFilmRoom: "", labelContact: "",
-    labelHSRoster: "", labelConcessions: "", labelHSSchedule: "", stackLabels: true,
+    labelHSRoster: "", labelConcessions: "", labelGym: "", labelHSSchedule: "", stackLabels: true,
   });
   const [raffleOpen, setRaffleOpen] = useState(false);
   const campRef = useRef<HTMLDivElement>(null);
@@ -134,6 +137,7 @@ export function Navbar() {
             showHSSchedule:    nb.showHSSchedule    !== false,
             showHSRoster:      nb.showHSRoster      !== false,
             showConcessions:   nb.showConcessions   !== false,
+            showGym:           nb.showGym           !== false,
             showMerch:         nb.showMerch         !== false,
             showFilmRoom:      nb.showFilmRoom      !== false,
             showContact:       nb.showContact       !== false,
@@ -151,6 +155,7 @@ export function Navbar() {
             labelContact:      nb.labelContact      ?? "",
             labelHSRoster:     nb.labelHSRoster     ?? "",
             labelConcessions:  nb.labelConcessions  ?? "",
+            labelGym:          nb.labelGym          ?? "",
             labelHSSchedule:   nb.labelHSSchedule   ?? "",
             stackLabels:       nb.stackLabels       !== false,
           });
@@ -174,6 +179,7 @@ export function Navbar() {
     ...(navConfig.showTournaments  ? [{ label: lbl(navConfig, "labelTournaments"), href: "/tournaments" }] : []),
     ...(navConfig.showTryouts      ? [{ label: lbl(navConfig, "labelTryout"),      href: "/tryout" }] : []),
     ...(navConfig.showYouthCoaches ? [{ label: lbl(navConfig, "labelYouthCoaches"), href: "/youth-coaches" }] : []),
+    ...(navConfig.showGym          ? [{ label: lbl(navConfig, "labelGym"),          href: "/gym-schedule" }] : []),
     ...(navConfig.showHSCoaches    ? [{ label: lbl(navConfig, "labelHSCoaches"),    href: "/high-school-coaches" }] : []),
     ...(navConfig.showHSRoster     ? [{ label: lbl(navConfig, "labelHSRoster"),     href: "/high-school-roster" }] : []),
     ...(navConfig.showConcessions  ? [{ label: lbl(navConfig, "labelConcessions"),  href: "/concessions" }] : []),

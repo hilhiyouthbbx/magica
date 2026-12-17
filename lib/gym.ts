@@ -1,0 +1,145 @@
+// Youth gym schedule: which team has which gym and time, which spots are open, and the coaches' password.
+// Stored with the rest of the site data (Redis when configured, otherwise a local file).
+// The schedule is only sent to a browser after the server has checked the coaches' password.
+
+import fs from "fs";
+import path from "path";
+import { timingSafeEqual } from "crypto";
+
+const FILE   = path.join(process.cwd(), "data", "gym.json");
+const KV_KEY = "hilhi_gym";
+
+const getRedisUrl   = () => process.env.KV_REST_API_URL   || process.env.UPSTASH_REDIS_REST_URL   || "";
+const getRedisToken = () => process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || "";
+const hasKV         = () => !!(getRedisUrl() && getRedisToken());
+
+async function getRedis() {
+  const { Redis } = await import("@upstash/redis");
+  return new Redis({ url: getRedisUrl(), token: getRedisToken() });
+}
+
+export interface GymTeam { name: string; color: string; text: string }
+
+/** One date. cells has 10 entries: gym 0 slot 0, gym 0 slot 1, gym 1 slot 0 ...
+ *  "#" = not available (blacked out), "" = open, anything else = the team that has it. */
+export interface GymDay { date: string; slots: string[]; cells: string[]; event?: string }
+
+export interface GymData {
+  enabled:  boolean;
+  password: string;                   // empty = page is closed until the admin sets one
+  title:    string;
+  intro:    string;
+  teams:    GymTeam[];
+  gyms:     string[];
+  days:     GymDay[];
+  claims:   Record<string, string>;   // "YYYY-MM-DD|<cell index>" -> team a coach took from an open spot
+}
+
+export const UNAVAILABLE = "#";
+export const CELLS = 10;
+
+export const GYMS = ["South Meadows Main", "South Meadows Back", "Rosedale", "Tamarack", "WL Henry"];
+
+export const TEAMS: GymTeam[] = [
+  { name: "3/4 Boys",       color: "#bf9000", text: "#ffffff" },
+  { name: "5th Grade Boys", color: "#6aa84f", text: "#ffffff" },
+  { name: "6th Boys",       color: "#6d9eeb", text: "#0b1220" },
+  { name: "7th Boys",       color: "#00e5ff", text: "#06222a" },
+  { name: "8th-A Boys",     color: "#e60000", text: "#ffffff" },
+  { name: "8th-B Boys",     color: "#ff9900", text: "#1a1000" },
+];
+
+/** Time slots: the second slot starts at 7:20 on Mondays and Tuesdays and 7:25 on the other days. */
+export function slotsFor(date: string): string[] {
+  const dow = new Date(date + "T12:00:00Z").getUTCDay();
+  return ["6:00pm-7:25pm", dow === 1 || dow === 2 ? "7:20pm-8:55pm" : "7:25pm-8:55pm"];
+}
+
+// Seed schedule, December to February. Each day is 10 letters: for each gym (in order) the 6:00 slot then the second slot.
+// X = not available, . = open, 3 = 3/4 Boys, 5 = 5th Grade Boys, 6 = 6th Boys, 7 = 7th Boys, A = 8th-A Boys, B = 8th-B Boys.
+const CODE: Record<string, string> = { X: UNAVAILABLE, ".": "", "3": "3/4 Boys", "5": "5th Grade Boys", "6": "6th Boys", "7": "7th Boys", A: "8th-A Boys", B: "8th-B Boys" };
+const SEED: [string, string][] = [
+  ["2026-12-01", "XXXXXXXX3A"], ["2026-12-02", "5A67XXXXXX"], ["2026-12-03", "XXXXXX5BAA"], ["2026-12-04", "X.X.6B.A37"],
+  ["2026-12-07", "XXXX6B3AXX"], ["2026-12-08", "XXXXXXXXXX"], ["2026-12-09", "675BXX.AXX"], ["2026-12-10", "XXXXXX3AXX"], ["2026-12-11", "XXXX5XAA6."],
+  ["2026-12-14", "675BXXAAXX"], ["2026-12-15", "XXXX3AXXXX"], ["2026-12-16", "XXXXXXA7XX"], ["2026-12-17", "XXXX5BXXXX"], ["2026-12-18", "X.X...673."],
+  ["2027-01-01", "XXXXXXXXXX"],
+  ["2027-01-04", "XXXXXX.BAA"], ["2027-01-05", "XXXXXX3..A"], ["2027-01-06", "AA..XX..5."], ["2027-01-07", "XXXXXXBB5."], ["2027-01-08", "AA....3.5."],
+  ["2027-01-11", "XXXXXX5BXX"], ["2027-01-12", "XXXX3AXXXX"], ["2027-01-13", "AA.5XX..XX"], ["2027-01-14", "XXXXXXBBXX"], ["2027-01-15", "AA3......."],
+  ["2027-01-18", "XXXXXXXXXX"], ["2027-01-19", "XXXXXXXXXX"], ["2027-01-20", "AA.BXXXXXX"], ["2027-01-21", "XXXXXXXXXX"], ["2027-01-22", "XX3.BBAA5."],
+  ["2027-01-25", "XXXXXX5BXX"], ["2027-01-26", "XXXXXXXXXX"], ["2027-01-27", "3.5.XXAAXX"], ["2027-01-28", "XXXXXX.AXX"], ["2027-01-29", "AA.B......"],
+  ["2027-02-01", "XXXX.B..AA"], ["2027-02-02", "XXXXXXXXXX"], ["2027-02-03", "AA..XX.BXX"], ["2027-02-04", "XXXXXXBAXX"], ["2027-02-05", "AA........"],
+  ["2027-02-08", "XXXXXX..XX"], ["2027-02-09", "XXXXXXXXXX"], ["2027-02-10", "AA..XX..XX"], ["2027-02-11", "XXXXXX.AXX"], ["2027-02-12", "AA........"],
+  ["2027-02-15", "XXXXXXXXXX"], ["2027-02-16", "XXXXXXXXXX"], ["2027-02-17", "XXXXXX.AXX"], ["2027-02-18", "XXXXXX.AXX"], ["2027-02-19", "AA........"],
+  ["2027-02-22", "XXXXXXXXXX"], ["2027-02-23", "XXXXXXXXXX"], ["2027-02-24", "AA..XXXXXX"], ["2027-02-25", "XXXXXXXXXX"], ["2027-02-26", "......XX.."],
+];
+const EVENTS: [string, string][] = [
+  ["2026-12-05", "Winter Tip-Off @ Hilhi"], ["2026-12-06", "Winter Tip-Off @ Hilhi"],
+  ["2027-01-16", "MLK Classic @ Hilhi"],    ["2027-01-17", "MLK Classic @ Hilhi"],
+  ["2027-02-06", "Winter Final @ Hilhi"],   ["2027-02-07", "Winter Final @ Hilhi"],
+];
+
+export function seedDays(): GymDay[] {
+  const days: GymDay[] = SEED.map(([date, s]) => ({ date, slots: slotsFor(date), cells: s.split("").map(c => CODE[c]) }));
+  EVENTS.forEach(([date, event]) => days.push({ date, slots: [], cells: [], event }));
+  return days.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export const DEFAULTS: GymData = {
+  enabled:  true,
+  password: "",
+  title:    "Youth Gym Schedule",
+  intro:    "Black spots are not available. Coaches can take an open spot by choosing their team in that spot.",
+  teams:    TEAMS,
+  gyms:     GYMS,
+  days:     seedDays(),
+  claims:   {},
+};
+
+export async function getGym(): Promise<GymData> {
+  let saved: Partial<GymData> | null = null;
+  try {
+    if (hasKV()) saved = await (await getRedis()).get<Partial<GymData>>(KV_KEY);
+    else if (fs.existsSync(FILE)) saved = JSON.parse(fs.readFileSync(FILE, "utf-8") || "null");
+  } catch { saved = null; }
+  return {
+    ...DEFAULTS,
+    ...(saved ?? {}),
+    teams:  saved?.teams?.length ? saved.teams : DEFAULTS.teams,
+    gyms:   saved?.gyms?.length  ? saved.gyms  : DEFAULTS.gyms,
+    days:   Array.isArray(saved?.days) ? saved!.days! : DEFAULTS.days,
+    claims: saved?.claims ?? {},
+  };
+}
+
+export async function saveGym(d: GymData): Promise<void> {
+  if (hasKV()) { await (await getRedis()).set(KV_KEY, d); return; }
+  fs.mkdirSync(path.dirname(FILE), { recursive: true });
+  fs.writeFileSync(FILE, JSON.stringify(d, null, 2));
+}
+
+/** Constant-time password check (capitals ignored). An empty saved password never matches. */
+export function passwordOk(saved: string, given: string): boolean {
+  const a = Buffer.from((saved || "").trim().toLowerCase());
+  const b = Buffer.from((given || "").trim().toLowerCase());
+  if (a.length === 0 || a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
+
+/** What a coach may see: never the password. */
+export function publicView(d: GymData) {
+  return { title: d.title, intro: d.intro, teams: d.teams, gyms: d.gyms, days: d.days, claims: d.claims };
+}
+
+export const claimKey = (date: string, idx: number) => `${date}|${idx}`;
+
+/** The team in a spot: what the schedule says, else what a coach took. "" = open, "#" = not available. */
+export function cellTeam(d: GymData, day: GymDay, idx: number): string {
+  const base = day.cells[idx] ?? UNAVAILABLE;
+  if (base !== "") return base;
+  return d.claims[claimKey(day.date, idx)] || "";
+}
+
+export const isDate = (s: unknown): s is string => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(Date.parse(s + "T12:00:00Z"));
+
+/** Today's date in Oregon (YYYY-MM-DD). */
+export const todayPT = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });

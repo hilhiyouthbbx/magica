@@ -156,6 +156,7 @@ export interface SiteContent {
     showHSSchedule:   boolean;
     showHSRoster:     boolean;
     showConcessions:  boolean;
+    showGym:          boolean;
     showMerch:        boolean;
     showFilmRoom:     boolean;
     showContact:      boolean;
@@ -174,6 +175,7 @@ export interface SiteContent {
     labelContact:      string;
     labelHSRoster:     string;
     labelConcessions:  string;
+    labelGym:          string;
     labelHSSchedule:   string;
     stackLabels:       boolean; // two-word tab names shown on two lines
   };
@@ -300,6 +302,7 @@ export const DEFAULTS: SiteContent = {
     showHSSchedule:   true,
     showHSRoster:     true,
     showConcessions:  true,
+    showGym:          true,
     showMerch:        true,
     showFilmRoom:     true,
     showContact:      true,
@@ -317,6 +320,7 @@ export const DEFAULTS: SiteContent = {
     labelContact:      "",
     labelHSRoster:     "",
     labelConcessions:  "",
+    labelGym:          "",
     labelHSSchedule:   "",
     stackLabels:       true,
   },

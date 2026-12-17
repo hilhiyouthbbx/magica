@@ -22,7 +22,7 @@ export interface GymTeam { name: string; color: string; text: string }
 
 /** One date. cells has 10 entries: gym 0 slot 0, gym 0 slot 1, gym 1 slot 0 ...
  *  "#" = not available (blacked out), "" = open, anything else = the team that has it. */
-export interface GymDay { date: string; slots: string[]; cells: string[]; event?: string }
+export interface GymDay { date: string; slots: string[]; cells: string[]; event?: string; events?: string[] }
 
 export interface GymData {
   enabled:  boolean;
@@ -80,7 +80,7 @@ const EVENTS: [string, string][] = [
 
 export function seedDays(): GymDay[] {
   const days: GymDay[] = SEED.map(([date, s]) => ({ date, slots: slotsFor(date), cells: s.split("").map(c => CODE[c]) }));
-  EVENTS.forEach(([date, event]) => days.push({ date, slots: [], cells: [], event }));
+  EVENTS.forEach(([date, event]) => days.push({ date, slots: [], cells: [], events: [event] }));
   return days.sort((a, b) => a.date.localeCompare(b.date));
 }
 
@@ -143,3 +143,36 @@ export const isDate = (s: unknown): s is string => typeof s === "string" && /^\d
 
 /** Today's date in Oregon (YYYY-MM-DD). */
 export const todayPT = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
+
+/** A day with gym spots has all 10 cells; a day with only events has none. */
+export const isGymDay = (day: GymDay) => day.cells.length === CELLS;
+
+/** Tournaments and games shown on a date (older saved data kept one text in "event"). */
+export const eventsOf = (day: GymDay): string[] => [...(day.event ? [day.event] : []), ...(day.events || [])];
+
+/** Add, edit or remove one tournament/game on a date. Adding to a date that is not on the schedule makes an events-only day.
+ *  Returns an error message, or null when it worked. */
+export function editEvents(d: GymData, date: string, op: "add" | "edit" | "remove", index: number, text: string): string | null {
+  const t = text.replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 80);
+  let day = d.days.find(x => x.date === date);
+  if (!day) {
+    if (op !== "add" || !isDate(date)) return "Unknown date.";
+    if (!t) return "Please type the tournament or game.";
+    day = { date, slots: [], cells: [], events: [] };
+    d.days.push(day);
+    d.days.sort((a, b) => a.date.localeCompare(b.date));
+  }
+  const list = eventsOf(day);
+  if (op === "add") {
+    if (!t) return "Please type the tournament or game.";
+    list.push(t);
+  } else {
+    if (!Number.isInteger(index) || index < 0 || index >= list.length) return "Unknown event.";
+    if (op === "edit") { if (!t) return "Please type the tournament or game."; list[index] = t; }
+    else list.splice(index, 1);
+  }
+  delete day.event;
+  day.events = list;
+  if (!isGymDay(day) && list.length === 0) d.days = d.days.filter(x => x !== day);
+  return null;
+}

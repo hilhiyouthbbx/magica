@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 interface Team { name: string; color: string; text: string }
-interface Day { date: string; slots: string[]; cells: string[]; event?: string }
+interface Day { date: string; slots: string[]; cells: string[]; event?: string; events?: string[] }
 interface Data { enabled: boolean; password: string; title: string; intro: string; teams: Team[]; gyms: string[]; days: Day[]; claims: Record<string, string> }
 
 const UNAVAILABLE = "#";
@@ -23,6 +23,8 @@ export function GymAdmin({ adminKey }: { adminKey: string }) {
   const [draft, setDraft] = useState<string[]>([]);
   const [newDate, setNewDate] = useState("");
   const [newEvent, setNewEvent] = useState("");
+  const [evText, setEvText] = useState("");
+  const eventsOf = (x: Day) => [...(x.event ? [x.event] : []), ...(x.events || [])];
   const url = `/api/admin/gym?key=${encodeURIComponent(adminKey)}`;
 
   const apply = (x: Data, keepForm = false) => {
@@ -36,7 +38,7 @@ export function GymAdmin({ adminKey }: { adminKey: string }) {
   }, [url]);
   useEffect(() => { load(); }, [load]);
 
-  const scheduleDays = useMemo(() => (d?.days || []).filter(x => !x.event), [d]);
+  const scheduleDays = useMemo(() => (d?.days || []).filter(x => x.cells.length === 10), [d]);
   useEffect(() => {
     if (!scheduleDays.length) return;
     if (!date || !scheduleDays.some(x => x.date === date)) {
@@ -131,6 +133,20 @@ export function GymAdmin({ adminKey }: { adminKey: string }) {
                 </div>
               ))}
             </div>
+            <div className="rounded-lg border border-amber-300/40 p-3 space-y-2">
+              <div className="text-amber-300 text-xs font-bold">Tournaments / games on this day (yellow banners)</div>
+              {eventsOf(day).length === 0 && <p className="text-gray-500 text-xs">None yet.</p>}
+              {eventsOf(day).map((e, i) => (
+                <div key={`${i}-${e}`} className="flex gap-2">
+                  <input defaultValue={e} aria-label="Tournament or game" onBlur={ev => { const v = ev.target.value.trim(); if (v && v !== e) post({ action: "event", op: "edit", date: day.date, index: i, text: v }, "Saved."); }} className={input} />
+                  <button type="button" onClick={() => post({ action: "event", op: "remove", date: day.date, index: i }, "Removed.")} className="px-3 rounded-xl bg-red-500/20 text-red-300 text-xs font-bold">Remove</button>
+                </div>
+              ))}
+              <div className="flex gap-2">
+                <input value={evText} onChange={e => setEvText(e.target.value)} placeholder="Add a tournament or game" aria-label="Add a tournament or game" className={input} />
+                <button type="button" disabled={!evText.trim()} onClick={async () => { if (await post({ action: "event", op: "add", date: day.date, text: evText }, "Added.")) setEvText(""); }} className="px-4 rounded-xl bg-blue-600 disabled:opacity-40 text-white text-sm font-bold">Add</button>
+              </div>
+            </div>
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" disabled={!dayDirty} onClick={() => post({ action: "setDay", date: day.date, cells: draft }, "Day saved.")} className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white text-sm font-bold">Save day</button>
               <button type="button" onClick={() => setDraft(draft.map(() => ""))} className="px-3 py-2 rounded-xl bg-white/10 text-gray-200 text-xs font-semibold">Set all open</button>
@@ -144,12 +160,12 @@ export function GymAdmin({ adminKey }: { adminKey: string }) {
       </div>
 
       <div className="rounded-xl bg-white/5 border border-white/10 p-4 space-y-2">
-        <h4 className="text-white font-bold text-sm">Add a day or a weekend event</h4>
-        <p className="text-gray-500 text-xs">A new day starts with every spot Not available. Fill in an event name (for example &quot;Spring Classic @ Hilhi&quot;) to add a yellow event banner instead.</p>
+        <h4 className="text-white font-bold text-sm">Add a gym day or a tournament / game</h4>
+        <p className="text-gray-500 text-xs">Leave the event name empty to add a gym day (every spot starts Not available). Type an event, for example &quot;Spring Classic @ Hilhi&quot; or &quot;Game vs. Aloha 6:00&quot;, to add a yellow banner on that date, even a date that already has gym spots.</p>
         <div className="flex flex-wrap gap-2">
           <input type="date" className={`${input} sm:w-48`} value={newDate} onChange={e => setNewDate(e.target.value)} aria-label="New date" />
-          <input className={`${input} sm:w-72`} value={newEvent} onChange={e => setNewEvent(e.target.value)} placeholder="Event name (leave empty for a gym day)" />
-          <button type="button" disabled={!newDate} onClick={async () => { if (await post({ action: "addDay", date: newDate, event: newEvent }, "Day added.")) { if (!newEvent.trim()) setDate(newDate); setNewDate(""); setNewEvent(""); } }}
+          <input className={`${input} sm:w-72`} value={newEvent} onChange={e => setNewEvent(e.target.value)} placeholder="Tournament or game (leave empty for a gym day)" />
+          <button type="button" disabled={!newDate} onClick={async () => { if (await post({ action: "addDay", date: newDate, event: newEvent }, newEvent.trim() ? "Event added." : "Day added.")) { if (!newEvent.trim()) setDate(newDate); setNewDate(""); setNewEvent(""); } }}
             className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white text-sm font-bold">Add</button>
         </div>
       </div>

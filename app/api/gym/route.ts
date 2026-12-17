@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getGym, saveGym, passwordOk, publicView, claimKey, cellTeam, todayPT, CELLS, UNAVAILABLE } from "@/lib/gym";
+import { getGym, saveGym, passwordOk, publicView, claimKey, cellTeam, todayPT, editEvents, isGymDay, CELLS, UNAVAILABLE } from "@/lib/gym";
 
 export const dynamic = "force-dynamic";
 
@@ -21,12 +21,38 @@ export async function POST(req: NextRequest) {
   if (!passwordOk(d.password, String(body.password || ""))) return wrong();
 
   const date = String(body.date || "");
+  // Admin: add, edit or remove a tournament or game on any date.
+  if (body.action === "adminEvent") {
+    if (String(body.adminKey || "") !== (process.env.ADMIN_PASSWORD ?? "hilhi-admin")) return NextResponse.json({ error: "The admin password is not right." }, { status: 401 });
+    const cur = await getGym();
+    const op = body.op === "edit" ? "edit" : body.op === "remove" ? "remove" : "add";
+    const err = editEvents(cur, date, op, Number(body.index), String(body.text ?? ""));
+    if (err) return NextResponse.json({ error: err, ...publicView(cur) }, { status: 400 });
+    await saveGym(cur);
+    return NextResponse.json(publicView(cur), { headers: { "Cache-Control": "no-store" } });
+  }
+
   const idx = Number(body.idx);
   if (!Number.isInteger(idx) || idx < 0 || idx >= CELLS) return NextResponse.json({ error: "Unknown spot." }, { status: 400 });
 
+  // Admin: change any spot, including ones assigned to a team or blacked out (past dates too).
+  if (body.action === "adminSet") {
+    if (String(body.adminKey || "") !== (process.env.ADMIN_PASSWORD ?? "hilhi-admin")) return NextResponse.json({ error: "The admin password is not right." }, { status: 401 });
+    const cur = await getGym();
+    const target = cur.days.find(x => x.date === date && isGymDay(x));
+    const value = String(body.team ?? "");
+    if (!target) return NextResponse.json({ error: "Unknown date.", ...publicView(cur) }, { status: 400 });
+    if (!(value === "" || value === UNAVAILABLE || cur.teams.some(t => t.name === value))) return NextResponse.json({ error: "Unknown team.", ...publicView(cur) }, { status: 400 });
+    target.cells[idx] = value;
+    const rest = { ...cur.claims }; delete rest[claimKey(date, idx)];
+    cur.claims = rest;
+    await saveGym(cur);
+    return NextResponse.json(publicView(cur), { headers: { "Cache-Control": "no-store" } });
+  }
+
   // Always re-read just before writing so two coaches choosing at once keep each other's spots.
   const fresh = await getGym();
-  const day = fresh.days.find(x => x.date === date && !x.event);
+  const day = fresh.days.find(x => x.date === date && isGymDay(x));
   if (!day) return NextResponse.json({ error: "Unknown date.", ...publicView(fresh) }, { status: 400 });
   if (date < todayPT()) return NextResponse.json({ error: "That date has already passed.", ...publicView(fresh) }, { status: 400 });
   const key = claimKey(date, idx);

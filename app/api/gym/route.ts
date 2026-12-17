@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getGym, saveGym, passwordOk, publicView, claimKey, cellTeam, todayPT, editEvents, isGymDay, CELLS, UNAVAILABLE } from "@/lib/gym";
+import { getGym, saveGym, passwordOk, publicView, claimKey, cellTeam, todayPT, editEvents, applyTournament, isGymDay, CELLS, UNAVAILABLE } from "@/lib/gym";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +21,18 @@ export async function POST(req: NextRequest) {
   if (!passwordOk(d.password, String(body.password || ""))) return wrong();
 
   const date = String(body.date || "");
+  // Admin: add, change or remove a tournament that runs from a first day to a last day.
+  if (body.action === "adminTournament") {
+    if (String(body.adminKey || "") !== (process.env.ADMIN_PASSWORD ?? "hilhi-admin")) return NextResponse.json({ error: "The admin password is not right." }, { status: 401 });
+    const cur = await getGym();
+    const pick = (o: Record<string, unknown> | undefined) => ({ text: String(o?.text ?? ""), start: String(o?.start ?? ""), end: String(o?.end ?? "") });
+    const op = body.op === "edit" ? "edit" : body.op === "remove" ? "remove" : "add";
+    const err = applyTournament(cur, op, pick(body), body.old ? pick(body.old) : null);
+    if (err) return NextResponse.json({ error: err, ...publicView(cur) }, { status: 400 });
+    await saveGym(cur);
+    return NextResponse.json(publicView(cur), { headers: { "Cache-Control": "no-store" } });
+  }
+
   // Admin: add, edit or remove a tournament or game on any date.
   if (body.action === "adminEvent") {
     if (String(body.adminKey || "") !== (process.env.ADMIN_PASSWORD ?? "hilhi-admin")) return NextResponse.json({ error: "The admin password is not right." }, { status: 401 });

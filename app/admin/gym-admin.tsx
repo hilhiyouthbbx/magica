@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Tournaments } from "@/components/gym-tournaments";
+import { tournamentRuns } from "@/lib/gym-runs";
 
 interface Team { name: string; color: string; text: string }
 interface Day { date: string; slots: string[]; cells: string[]; event?: string; events?: string[] }
@@ -98,6 +100,10 @@ export function GymAdmin({ adminKey }: { adminKey: string }) {
         </div>
       </div>
 
+      <Tournaments runs={tournamentRuns(d.days)}
+        onSave={(r, old) => post({ action: "tournament", op: old ? "edit" : "add", text: r.text, start: r.start, end: r.end, old: old || undefined }, "Saved.")}
+        onRemove={r => post({ action: "tournament", op: "remove", text: r.text, start: r.start, end: r.end }, "Removed.")} />
+
       <div className="rounded-xl bg-white/5 border border-white/10 p-4 space-y-3">
         <h4 className="text-white font-bold text-sm">Change a day</h4>
         <p className="text-gray-500 text-xs">Pick a date, then set each gym and time to <strong>Not available</strong> (black), <strong>Open</strong> (coaches can take it) or a team. Click <strong>Save day</strong>.</p>
@@ -160,7 +166,7 @@ export function GymAdmin({ adminKey }: { adminKey: string }) {
       </div>
 
       <div className="rounded-xl bg-white/5 border border-white/10 p-4 space-y-2">
-        <h4 className="text-white font-bold text-sm">Add a gym day or a tournament / game</h4>
+        <h4 className="text-white font-bold text-sm">Add a gym day or a one-day game note</h4>
         <p className="text-gray-500 text-xs">Leave the event name empty to add a gym day (every spot starts Not available). Type an event, for example &quot;Spring Classic @ Hilhi&quot; or &quot;Game vs. Aloha 6:00&quot;, to add a yellow banner on that date, even a date that already has gym spots.</p>
         <div className="flex flex-wrap gap-2">
           <input type="date" className={`${input} sm:w-48`} value={newDate} onChange={e => setNewDate(e.target.value)} aria-label="New date" />

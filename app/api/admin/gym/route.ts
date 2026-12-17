@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getGym, saveGym, slotsFor, isDate, editEvents, isGymDay, CELLS, UNAVAILABLE, type GymData } from "@/lib/gym";
+import { getGym, saveGym, slotsFor, isDate, editEvents, applyTournament, isGymDay, CELLS, UNAVAILABLE, type GymData } from "@/lib/gym";
 
 export const dynamic = "force-dynamic";
 
@@ -60,6 +60,11 @@ export async function POST(req: NextRequest) {
     if (!d.days.some(x => x.date === date)) return bad("Unknown date.");
     d.days = d.days.filter(x => x.date !== date);
     dropStaleClaims(d);
+  } else if (body.action === "tournament") {
+    const pick = (o: Record<string, unknown> | undefined) => ({ text: String(o?.text ?? ""), start: String(o?.start ?? ""), end: String(o?.end ?? "") });
+    const op = body.op === "edit" ? "edit" : body.op === "remove" ? "remove" : "add";
+    const err = applyTournament(d, op, pick(body), body.old ? pick(body.old) : null);
+    if (err) return bad(err);
   } else if (body.action === "event") {
     const op = body.op === "edit" ? "edit" : body.op === "remove" ? "remove" : "add";
     const err = editEvents(d, String(body.date || ""), op, Number(body.index), String(body.text ?? ""));

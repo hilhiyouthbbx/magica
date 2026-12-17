@@ -4,6 +4,8 @@ export const dynamic = "force-dynamic";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
+import { Tournaments } from "@/components/gym-tournaments";
+import { tournamentRuns, type Run } from "@/lib/gym-runs";
 
 interface Team { name: string; color: string; text: string }
 interface Day { date: string; slots: string[]; cells: string[]; event?: string; events?: string[] }
@@ -87,16 +89,20 @@ export default function GymSchedulePage() {
     setBusy(false);
   }
 
+  async function tAct(op: "add" | "edit" | "remove", run: Run, old?: Run | null) {
+    await act("adminTournament", run.start, 0, undefined, op === "remove" ? "Removed." : "Saved.", { op, text: run.text, start: run.start, end: run.end, old: old || undefined });
+  }
+
   const evsOf = (day: Day) => [...(day.event ? [day.event] : []), ...(day.events || [])];
 
   async function evAct(op: "add" | "edit" | "remove", date: string, index: number, text: string) {
     await act("adminEvent", date, 0, undefined, op === "add" ? "Added." : op === "edit" ? "Saved." : "Removed.", { op, index, text });
   }
 
-  async function act(action: "claim" | "release" | "adminSet" | "adminEvent", date: string, idx: number, team?: string, done?: string, extra?: Record<string, unknown>) {
+  async function act(action: "claim" | "release" | "adminSet" | "adminEvent" | "adminTournament", date: string, idx: number, team?: string, done?: string, extra?: Record<string, unknown>) {
     setMsg("");
     try {
-      const r = await fetch("/api/gym", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, date, idx, team, password: pw, adminKey: action === "adminSet" || action === "adminEvent" ? admin : undefined, ...extra }) });
+      const r = await fetch("/api/gym", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, date, idx, team, password: pw, adminKey: action === "adminSet" || action === "adminEvent" || action === "adminTournament" ? admin : undefined, ...extra }) });
       const d = await r.json().catch(() => ({}));
       if (d.days) setView(d);
       if (!r.ok) { flash(d.error || "Something went wrong. Please try again.", true); return; }
@@ -115,6 +121,7 @@ export default function GymSchedulePage() {
   }
 
   const months = useMemo(() => [...new Set((view?.days || []).map(d => d.date.slice(0, 7)))].sort(), [view]);
+  const runs = useMemo(() => tournamentRuns(view?.days || []), [view]);
   useEffect(() => {
     if (!months.length || months.includes(month)) return;
     setMonth(months.includes(today.slice(0, 7)) ? today.slice(0, 7) : months[0]);
@@ -207,6 +214,7 @@ export default function GymSchedulePage() {
               <button type="button" onClick={() => setAskAdmin(true)} className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-gray-200 text-xs font-bold">Admin: edit spots and add tournaments / games</button>
             )}
           </div>
+          {editing && <Tournaments runs={runs} onSave={async (r, old) => { await tAct(old ? "edit" : "add", r, old); }} onRemove={r => tAct("remove", r)} />}
           <label className="text-sm text-gray-300 flex flex-wrap items-center gap-2">Highlight my team
             <select value={mark} onChange={e => setMark(e.target.value)} className="px-2 py-1.5 rounded-lg bg-gray-800 border border-white/15 text-white text-sm">
               <option value="">Show everything</option>

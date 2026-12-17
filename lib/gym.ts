@@ -150,10 +150,67 @@ export const isGymDay = (day: GymDay) => day.cells.length === CELLS;
 /** Tournaments and games shown on a date (older saved data kept one text in "event"). */
 export const eventsOf = (day: GymDay): string[] => [...(day.event ? [day.event] : []), ...(day.events || [])];
 
+export const cleanEv = (text: string) => String(text ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 80);
+
+/** Every date from start to end, inclusive (at most 21 days). */
+export function datesBetween(start: string, end: string): string[] | null {
+  if (!isDate(start) || !isDate(end) || end < start) return null;
+  const out: string[] = [];
+  for (let t = Date.parse(start + "T12:00:00Z"); out.length <= 21; t += 86400000) {
+    const x = new Date(t).toISOString().slice(0, 10);
+    out.push(x);
+    if (x >= end) return out.length <= 21 ? out : null;
+  }
+  return null;
+}
+
+type RunInput = { text: string; start: string; end: string };
+
+function addTournament(d: GymData, r: RunInput): string | null {
+  const text = cleanEv(r.text);
+  if (!text) return "Please type the tournament name.";
+  if (!isDate(r.start)) return "Please pick the first day.";
+  const dates = datesBetween(r.start, isDate(r.end) ? r.end : r.start);
+  if (!dates) return "The last day can't be before the first day, and a tournament can be at most 21 days.";
+  for (const date of dates) {
+    const day = d.days.find(x => x.date === date);
+    if (day && eventsOf(day).includes(text)) continue;
+    const err = editEvents(d, date, "add", -1, text);
+    if (err) return err;
+  }
+  return null;
+}
+
+function removeTournament(d: GymData, r: RunInput) {
+  const text = cleanEv(r.text);
+  for (const date of datesBetween(r.start, isDate(r.end) ? r.end : r.start) || []) {
+    for (;;) {
+      const day = d.days.find(x => x.date === date);
+      const i = day ? eventsOf(day).indexOf(text) : -1;
+      if (i < 0) break;
+      editEvents(d, date, "remove", i, "");
+    }
+  }
+}
+
+/** Add, change or remove a tournament that runs from a first day to a last day. Dates that are not on the gym
+ *  schedule (weekends) become event-only days. Returns an error message, or null when it worked. */
+export function applyTournament(d: GymData, op: string, run: RunInput, old?: RunInput | null): string | null {
+  const backup = JSON.parse(JSON.stringify(d.days)) as GymDay[];
+  let err: string | null = null;
+  if (op === "remove") removeTournament(d, run);
+  else {
+    if (op === "edit") { if (!old) return "Unknown tournament."; removeTournament(d, old); }
+    err = addTournament(d, run);
+  }
+  if (err) d.days = backup;
+  return err;
+}
+
 /** Add, edit or remove one tournament/game on a date. Adding to a date that is not on the schedule makes an events-only day.
  *  Returns an error message, or null when it worked. */
 export function editEvents(d: GymData, date: string, op: "add" | "edit" | "remove", index: number, text: string): string | null {
-  const t = text.replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 80);
+  const t = cleanEv(text);
   let day = d.days.find(x => x.date === date);
   if (!day) {
     if (op !== "add" || !isDate(date)) return "Unknown date.";

@@ -1,0 +1,872 @@
+diff --git a/app/admin/gym-admin.tsx b/app/admin/gym-admin.tsx
+new file mode 100644
+index 0000000..4f0c232
+--- /dev/null
++++ b/app/admin/gym-admin.tsx
+@@ -0,0 +1,182 @@
++"use client";
++
++import { useCallback, useEffect, useMemo, useState } from "react";
++
++interface Team { name: string; color: string; text: string }
++interface Day { date: string; slots: string[]; cells: string[]; event?: string }
++interface Data { enabled: boolean; password: string; title: string; intro: string; teams: Team[]; gyms: string[]; days: Day[]; claims: Record<string, string> }
++
++const UNAVAILABLE = "#";
++const input = "w-full px-3 py-2 rounded-xl bg-white/5 border border-white/15 text-white text-sm focus:outline-none focus:border-blue-500 placeholder:text-gray-600";
++const parse = (d: string) => new Date(d + "T12:00:00");
++const label = (d: string) => parse(d).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" });
++
++export function GymAdmin({ adminKey }: { adminKey: string }) {
++  const [d, setD] = useState<Data | null>(null);
++  const [pw, setPw] = useState("");
++  const [enabled, setEnabled] = useState(true);
++  const [title, setTitle] = useState("");
++  const [intro, setIntro] = useState("");
++  const [show, setShow] = useState(false);
++  const [note, setNote] = useState<{ t: string; bad?: boolean } | null>(null);
++  const [date, setDate] = useState("");
++  const [draft, setDraft] = useState<string[]>([]);
++  const [newDate, setNewDate] = useState("");
++  const [newEvent, setNewEvent] = useState("");
++  const url = `/api/admin/gym?key=${encodeURIComponent(adminKey)}`;
++
++  const apply = (x: Data, keepForm = false) => {
++    setD(x);
++    if (!keepForm) { setPw(x.password); setEnabled(x.enabled); setTitle(x.title); setIntro(x.intro); }
++  };
++  const load = useCallback(async () => {
++    const r = await fetch(url, { cache: "no-store" });
++    if (r.ok) apply(await r.json());
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, [url]);
++  useEffect(() => { load(); }, [load]);
++
++  const scheduleDays = useMemo(() => (d?.days || []).filter(x => !x.event), [d]);
++  useEffect(() => {
++    if (!scheduleDays.length) return;
++    if (!date || !scheduleDays.some(x => x.date === date)) {
++      const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
++      setDate((scheduleDays.find(x => x.date >= today) || scheduleDays[0]).date);
++    }
++  }, [scheduleDays, date]);
++  const day = scheduleDays.find(x => x.date === date);
++  useEffect(() => { if (day) setDraft([...day.cells]); }, [day?.date, d]); // eslint-disable-line react-hooks/exhaustive-deps
++
++  async function post(body: Record<string, unknown>, ok?: string) {
++    setNote(null);
++    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
++    const j = await r.json().catch(() => ({}));
++    if (!r.ok) { setNote({ t: j.error || "Could not save. Please try again.", bad: true }); return false; }
++    apply(j, body.action !== "settings");
++    if (ok) setNote({ t: ok });
++    return true;
++  }
++
++  function makePassword() {
++    const words = ["spartan", "hoops", "court", "huddle", "tipoff", "dunk", "bucket", "blue"];
++    setPw(`${words[Math.floor(Math.random() * words.length)]}${words[Math.floor(Math.random() * words.length)]}${Math.floor(10 + Math.random() * 89)}`);
++    setShow(true);
++  }
++
++  if (!d) return <div className="text-gray-500 text-sm">Loading...</div>;
++  const dirty = pw !== d.password || enabled !== d.enabled || title !== d.title || intro !== d.intro;
++  const dayDirty = !!day && draft.length === day.cells.length && draft.some((c, i) => c !== day.cells[i]);
++  const claims = Object.entries(d.claims).map(([k, team]) => { const [date, i] = k.split("|"); return { k, date, idx: Number(i), team }; }).sort((a, b) => a.date.localeCompare(b.date) || a.idx - b.idx);
++  const months = [...new Set(scheduleDays.map(x => x.date.slice(0, 7)))];
++
++  return (
++    <div className="space-y-5">
++      <div className="rounded-xl bg-white/5 border border-white/10 p-4 space-y-3">
++        <label className="flex items-center gap-2 text-sm text-gray-200 cursor-pointer w-fit">
++          <input type="checkbox" checked={enabled} onChange={e => setEnabled(e.target.checked)} /> Page is open to coaches
++        </label>
++        <div>
++          <label className="block text-gray-400 text-xs font-semibold mb-1">Password for coaches</label>
++          <div className="flex flex-wrap gap-2">
++            <input className={`${input} flex-1 min-w-[200px]`} type={show ? "text" : "password"} value={pw} onChange={e => setPw(e.target.value)} placeholder="Type a password" autoComplete="off" />
++            <button type="button" onClick={() => setShow(s => !s)} className="px-3 py-2 rounded-xl bg-white/10 text-gray-200 text-xs font-semibold">{show ? "Hide" : "Show"}</button>
++            <button type="button" onClick={makePassword} className="px-3 py-2 rounded-xl bg-white/10 text-gray-200 text-xs font-semibold">Make one for me</button>
++          </div>
++          <p className="text-gray-500 text-xs mt-1">Capital letters don&apos;t matter. With no password, the page stays closed. This password only opens the gym schedule.</p>
++        </div>
++        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
++          <div><label className="block text-gray-400 text-xs font-semibold mb-1">Page title</label><input className={input} value={title} onChange={e => setTitle(e.target.value)} /></div>
++          <div><label className="block text-gray-400 text-xs font-semibold mb-1">Notice shown above the schedule</label><input className={input} value={intro} onChange={e => setIntro(e.target.value)} /></div>
++        </div>
++        <div className="flex items-center gap-3">
++          <button type="button" disabled={!dirty} onClick={() => post({ action: "settings", enabled, password: pw, title, intro }, "Saved.")}
++            className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white text-sm font-bold">Save settings</button>
++          {note && <span className={`text-sm ${note.bad ? "text-red-400" : "text-emerald-400"}`}>{note.t}</span>}
++          <a href="/gym-schedule" target="_blank" rel="noreferrer" className="ml-auto text-blue-300 text-xs underline">Open the page</a>
++        </div>
++      </div>
++
++      <div className="rounded-xl bg-white/5 border border-white/10 p-4 space-y-3">
++        <h4 className="text-white font-bold text-sm">Change a day</h4>
++        <p className="text-gray-500 text-xs">Pick a date, then set each gym and time to <strong>Not available</strong> (black), <strong>Open</strong> (coaches can take it) or a team. Click <strong>Save day</strong>.</p>
++        <select value={date} onChange={e => setDate(e.target.value)} className={`${input} sm:w-72`} aria-label="Choose a date">
++          {months.map(m => (
++            <optgroup key={m} label={parse(m + "-01").toLocaleDateString("en-US", { month: "long", year: "numeric" })}>
++              {scheduleDays.filter(x => x.date.startsWith(m)).map(x => <option key={x.date} value={x.date}>{label(x.date)}</option>)}
++            </optgroup>
++          ))}
++        </select>
++        {day && (
++          <>
++            <div className="grid grid-cols-[130px_1fr_1fr] gap-2 items-center">
++              <div />
++              {day.slots.map(s => <div key={s} className="text-gray-400 text-xs font-semibold text-center">{s}</div>)}
++              {d.gyms.map((g, gi) => (
++                <div key={g} className="contents">
++                  <div className="text-gray-300 text-xs">{g}</div>
++                  {[0, 1].map(s => {
++                    const i = gi * 2 + s; const claim = draft[i] === "" ? d.claims[`${day.date}|${i}`] : "";
++                    return (
++                      <div key={i}>
++                        <select value={draft[i] ?? UNAVAILABLE} onChange={e => setDraft(p => p.map((c, j) => (j === i ? e.target.value : c)))} aria-label={`${g} ${day.slots[s]}`}
++                          className={`${input} !py-1.5 ${draft[i] === UNAVAILABLE ? "!bg-black" : ""}`}>
++                          <option value={UNAVAILABLE}>Not available</option>
++                          <option value="">Open</option>
++                          {d.teams.map(t => <option key={t.name} value={t.name}>{t.name}</option>)}
++                        </select>
++                        {claim && <div className="text-amber-300 text-[10px] mt-0.5">Coach took it: {claim}</div>}
++                      </div>
++                    );
++                  })}
++                </div>
++              ))}
++            </div>
++            <div className="flex flex-wrap items-center gap-2">
++              <button type="button" disabled={!dayDirty} onClick={() => post({ action: "setDay", date: day.date, cells: draft }, "Day saved.")} className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white text-sm font-bold">Save day</button>
++              <button type="button" onClick={() => setDraft(draft.map(() => ""))} className="px-3 py-2 rounded-xl bg-white/10 text-gray-200 text-xs font-semibold">Set all open</button>
++              <button type="button" onClick={() => setDraft(draft.map(() => UNAVAILABLE))} className="px-3 py-2 rounded-xl bg-white/10 text-gray-200 text-xs font-semibold">Set all not available</button>
++              <button type="button" onClick={() => setDraft([...day.cells])} disabled={!dayDirty} className="px-3 py-2 rounded-xl bg-white/10 text-gray-200 text-xs font-semibold disabled:opacity-40">Undo changes</button>
++              <button type="button" onClick={() => { if (confirm(`Remove ${label(day.date)} from the schedule? Any spots coaches took that day are removed too.`)) post({ action: "removeDay", date: day.date }, "Day removed."); }}
++                className="ml-auto px-3 py-2 rounded-xl bg-red-500/20 text-red-300 text-xs font-bold">Remove this day</button>
++            </div>
++          </>
++        )}
++      </div>
++
++      <div className="rounded-xl bg-white/5 border border-white/10 p-4 space-y-2">
++        <h4 className="text-white font-bold text-sm">Add a day or a weekend event</h4>
++        <p className="text-gray-500 text-xs">A new day starts with every spot Not available. Fill in an event name (for example &quot;Spring Classic @ Hilhi&quot;) to add a yellow event banner instead.</p>
++        <div className="flex flex-wrap gap-2">
++          <input type="date" className={`${input} sm:w-48`} value={newDate} onChange={e => setNewDate(e.target.value)} aria-label="New date" />
++          <input className={`${input} sm:w-72`} value={newEvent} onChange={e => setNewEvent(e.target.value)} placeholder="Event name (leave empty for a gym day)" />
++          <button type="button" disabled={!newDate} onClick={async () => { if (await post({ action: "addDay", date: newDate, event: newEvent }, "Day added.")) { if (!newEvent.trim()) setDate(newDate); setNewDate(""); setNewEvent(""); } }}
++            className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white text-sm font-bold">Add</button>
++        </div>
++      </div>
++
++      <div className="rounded-xl bg-white/5 border border-white/10 p-4 space-y-2">
++        <div className="flex items-center gap-3">
++          <h4 className="text-white font-bold text-sm">Spots coaches took ({claims.length})</h4>
++          <button type="button" onClick={load} className="px-3 py-1 rounded-lg bg-white/10 text-gray-300 text-xs font-semibold">Refresh</button>
++          <button type="button" disabled={claims.length === 0} onClick={() => { if (confirm(`Give back all ${claims.length} spots coaches took?`)) post({ action: "clearClaims" }, "Cleared."); }}
++            className="px-3 py-1 rounded-lg bg-red-500/20 text-red-300 text-xs font-bold disabled:opacity-30">Clear all</button>
++        </div>
++        {claims.length === 0 && <p className="text-gray-500 text-sm">No open spots have been taken yet.</p>}
++        <ul className="space-y-1">
++          {claims.map(c => {
++            const dd = d.days.find(x => x.date === c.date);
++            return (
++              <li key={c.k} className="flex flex-wrap items-center gap-2 text-xs text-gray-300">
++                <span className="text-white font-semibold">{label(c.date)}</span>
++                <span>{d.gyms[Math.floor(c.idx / 2)]}</span>
++                <span>{dd?.slots[c.idx % 2]}</span>
++                <strong className="text-amber-300">{c.team}</strong>
++                <button type="button" onClick={() => post({ action: "releaseClaim", date: c.date, idx: c.idx }, "Spot given back.")} className="ml-auto px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-gray-200">Give back</button>
++              </li>
++            );
++          })}
++        </ul>
++      </div>
++    </div>
++  );
++}
+diff --git a/app/admin/page.tsx b/app/admin/page.tsx
+index aa7e7f6..c582888 100644
+--- a/app/admin/page.tsx
++++ b/app/admin/page.tsx
+@@ -634,6 +634,7 @@ import { TryoutCheckin } from "./tryout-checkin";
+ import { RosterEditor } from "./roster-editor";
+ import { YouthTeamsEditor } from "./youth-teams-editor";
+ import { ConcessionsAdmin } from "./concessions-admin";
++import { GymAdmin } from "./gym-admin";
+ import { MerchStockAdmin } from "./merch-stock-admin";
+ import { DEFAULT_BUILD, type BuildSettings } from "@/lib/merch-build";
+ import { saleActive } from "@/lib/merch-sale";
+@@ -1577,6 +1578,7 @@ function PagesTab({ adminKey }: { adminKey: string }) {
+             <IF label="Contact"        value={n.labelContact      ?? ""} onChange={setN("labelContact")      as (v:string)=>void} ph="Contact" />
+             <IF label="HS Roster"      value={n.labelHSRoster     ?? ""} onChange={setN("labelHSRoster")     as (v:string)=>void} ph="HS Roster" />
+             <IF label="Concessions"    value={n.labelConcessions  ?? ""} onChange={setN("labelConcessions")  as (v:string)=>void} ph="Concessions" />
++            <IF label="Gym Schedule"    value={n.labelGym          ?? ""} onChange={setN("labelGym")          as (v:string)=>void} ph="Gym Schedule" />
+             <IF label="HS Schedule"    value={n.labelHSSchedule   ?? ""} onChange={setN("labelHSSchedule")   as (v:string)=>void} ph="HS Schedule" />
+           </div>
+           <label className="flex items-center gap-2 mt-3 text-sm text-gray-200 cursor-pointer w-fit">
+@@ -1599,6 +1601,7 @@ function PagesTab({ adminKey }: { adminKey: string }) {
+             <Toggle label="HS Schedule"    checked={n.showHSSchedule   ?? true} onChange={v => { setN("showHSSchedule")(v);   save("navbar", { navbar: { ...n, showHSSchedule: v } }); }} />
+             <Toggle label="HS Roster"      checked={n.showHSRoster     ?? true} onChange={v => { setN("showHSRoster")(v);     save("navbar", { navbar: { ...n, showHSRoster: v } }); }} />
+             <Toggle label="Concessions"    checked={n.showConcessions  ?? true} onChange={v => { setN("showConcessions")(v);  save("navbar", { navbar: { ...n, showConcessions: v } }); }} />
++            <Toggle label="Gym Schedule"   checked={n.showGym          ?? true} onChange={v => { setN("showGym")(v);          save("navbar", { navbar: { ...n, showGym: v } }); }} />
+             <Toggle label="Merch"          checked={n.showMerch        ?? true} onChange={v => { setN("showMerch")(v);        save("navbar", { navbar: { ...n, showMerch: v } }); }} />
+             <Toggle label="Film Room"      checked={n.showFilmRoom     ?? true} onChange={v => { setN("showFilmRoom")(v);     save("navbar", { navbar: { ...n, showFilmRoom: v } }); }} />
+             <Toggle label="Contact"        checked={n.showContact      ?? true} onChange={v => { setN("showContact")(v);      save("navbar", { navbar: { ...n, showContact: v } }); }} />
+@@ -1923,6 +1926,10 @@ function PagesTab({ adminKey }: { adminKey: string }) {
+         <ConcessionsAdmin adminKey={adminKey} />
+       </Section>
+ 
++      <Section openId={section} setOpenId={setSection} id="gym" title="🏟️ Youth Gym Schedule (coaches password)">
++        <GymAdmin adminKey={adminKey} />
++      </Section>
++
+       <Section openId={section} setOpenId={setSection} id="youthTeams" title="👟 2026-2027 Youth Teams" badge="Live">
+         <YouthTeamsEditor data={content.youthTeams} onChange={d => setContent(p => p ? { ...p, youthTeams: d } : p)}
+           renderImage={(label, value, onChange) => <ImageField label={label} value={value} onChange={onChange} adminKey={adminKey} />} />
+diff --git a/app/api/admin/gym/route.ts b/app/api/admin/gym/route.ts
+new file mode 100644
+index 0000000..b0fd8b4
+--- /dev/null
++++ b/app/api/admin/gym/route.ts
+@@ -0,0 +1,65 @@
++import { NextRequest, NextResponse } from "next/server";
++import { getGym, saveGym, slotsFor, isDate, CELLS, UNAVAILABLE, type GymData } from "@/lib/gym";
++
++export const dynamic = "force-dynamic";
++
++const isAdmin = (r: NextRequest) => r.nextUrl.searchParams.get("key") === (process.env.ADMIN_PASSWORD ?? "hilhi-admin");
++const bad = (m: string) => NextResponse.json({ error: m }, { status: 400 });
++
++/** Coach claims only make sense on spots that are still open in the schedule. */
++function dropStaleClaims(d: GymData) {
++  const keep: Record<string, string> = {};
++  for (const [k, team] of Object.entries(d.claims)) {
++    const [date, i] = k.split("|");
++    const day = d.days.find(x => x.date === date && !x.event);
++    if (day && day.cells[Number(i)] === "") keep[k] = team;
++  }
++  d.claims = keep;
++}
++
++export async function GET(req: NextRequest) {
++  if (!isAdmin(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
++  return NextResponse.json(await getGym(), { headers: { "Cache-Control": "no-store" } });
++}
++
++export async function POST(req: NextRequest) {
++  if (!isAdmin(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
++  const body = await req.json().catch(() => ({}));
++  const d = await getGym();
++  const teamNames = new Set(d.teams.map(t => t.name));
++
++  if (body.action === "settings") {
++    d.enabled  = !!body.enabled;
++    d.password = String(body.password ?? "").trim().slice(0, 80);
++    d.title    = String(body.title ?? d.title).slice(0, 120);
++    d.intro    = String(body.intro ?? d.intro).slice(0, 600);
++  } else if (body.action === "setDay") {
++    const day = d.days.find(x => x.date === String(body.date || "") && !x.event);
++    if (!day) return bad("Unknown date.");
++    const cells = body.cells;
++    if (!Array.isArray(cells) || cells.length !== CELLS || !cells.every((c: unknown) => typeof c === "string" && (c === "" || c === UNAVAILABLE || teamNames.has(c)))) return bad("Bad schedule.");
++    day.cells = cells as string[];
++    dropStaleClaims(d);
++  } else if (body.action === "addDay") {
++    const date = body.date;
++    if (!isDate(date)) return bad("Please pick a date.");
++    if (d.days.some(x => x.date === date)) return bad("That date is already on the schedule.");
++    const event = String(body.event ?? "").trim().slice(0, 80);
++    d.days.push(event ? { date, slots: [], cells: [], event } : { date, slots: slotsFor(date), cells: Array(CELLS).fill(UNAVAILABLE) });
++    d.days.sort((a, b) => a.date.localeCompare(b.date));
++  } else if (body.action === "removeDay") {
++    const date = String(body.date || "");
++    if (!d.days.some(x => x.date === date)) return bad("Unknown date.");
++    d.days = d.days.filter(x => x.date !== date);
++    dropStaleClaims(d);
++  } else if (body.action === "releaseClaim") {
++    const rest = { ...d.claims }; delete rest[`${String(body.date || "")}|${Number(body.idx)}`];
++    d.claims = rest;
++  } else if (body.action === "clearClaims") {
++    d.claims = {};
++  } else {
++    return bad("Unknown action");
++  }
++  await saveGym(d);
++  return NextResponse.json(d, { headers: { "Cache-Control": "no-store" } });
++}
+diff --git a/app/api/gym/route.ts b/app/api/gym/route.ts
+new file mode 100644
+index 0000000..828954f
+--- /dev/null
++++ b/app/api/gym/route.ts
+@@ -0,0 +1,61 @@
++import { NextRequest, NextResponse } from "next/server";
++import { getGym, saveGym, passwordOk, publicView, claimKey, cellTeam, todayPT, CELLS, UNAVAILABLE } from "@/lib/gym";
++
++export const dynamic = "force-dynamic";
++
++// Coaches: the password goes in the "x-gym-password" header (GET) or the body (POST).
++const closed = () => NextResponse.json({ error: "closed" }, { status: 403 });
++const wrong  = () => NextResponse.json({ error: "Incorrect password." }, { status: 401 });
++
++export async function GET(req: NextRequest) {
++  const d = await getGym();
++  if (!d.enabled || !d.password.trim()) return closed();
++  if (!passwordOk(d.password, req.headers.get("x-gym-password") || "")) return wrong();
++  return NextResponse.json(publicView(d), { headers: { "Cache-Control": "no-store" } });
++}
++
++export async function POST(req: NextRequest) {
++  const body = await req.json().catch(() => ({}));
++  const d = await getGym();
++  if (!d.enabled || !d.password.trim()) return closed();
++  if (!passwordOk(d.password, String(body.password || ""))) return wrong();
++
++  const date = String(body.date || "");
++  const idx = Number(body.idx);
++  if (!Number.isInteger(idx) || idx < 0 || idx >= CELLS) return NextResponse.json({ error: "Unknown spot." }, { status: 400 });
++
++  // Always re-read just before writing so two coaches choosing at once keep each other's spots.
++  const fresh = await getGym();
++  const day = fresh.days.find(x => x.date === date && !x.event);
++  if (!day) return NextResponse.json({ error: "Unknown date.", ...publicView(fresh) }, { status: 400 });
++  if (date < todayPT()) return NextResponse.json({ error: "That date has already passed.", ...publicView(fresh) }, { status: 400 });
++  const key = claimKey(date, idx);
++  const fail = (msg: string, status: number) => NextResponse.json({ error: msg, ...publicView(fresh) }, { status });
++
++  if (body.action === "claim") {
++    const team = String(body.team || "");
++    if (!fresh.teams.some(t => t.name === team)) return fail("Please choose a team.", 400);
++    const base = day.cells[idx] ?? UNAVAILABLE;
++    if (base === UNAVAILABLE) return fail("That spot is not available.", 409);
++    if (cellTeam(fresh, day, idx)) return fail("That spot was just taken. Please pick another.", 409);
++    // A team can only be in one gym at a time.
++    const slot = idx % 2;
++    for (let g = 0; g < fresh.gyms.length; g++) {
++      const other = g * 2 + slot;
++      if (other !== idx && cellTeam(fresh, day, other) === team) {
++        return fail(`${team} already has ${fresh.gyms[g]} at that time.`, 409);
++      }
++    }
++    fresh.claims = { ...fresh.claims, [key]: team };
++  } else if (body.action === "release") {
++    // Only a spot a coach took can be given back here; the original schedule is changed by the admin.
++    if (!fresh.claims[key]) return fail("That spot was not taken from the open list.", 409);
++    const rest = { ...fresh.claims }; delete rest[key];
++    fresh.claims = rest;
++  } else {
++    return fail("Unknown action.", 400);
++  }
++
++  await saveGym(fresh);
++  return NextResponse.json(publicView(fresh), { headers: { "Cache-Control": "no-store" } });
++}
+diff --git a/app/gym-schedule/layout.tsx b/app/gym-schedule/layout.tsx
+new file mode 100644
+index 0000000..826cf95
+--- /dev/null
++++ b/app/gym-schedule/layout.tsx
+@@ -0,0 +1,5 @@
++import type { Metadata } from "next";
++export const metadata: Metadata = { title: "Youth Gym Schedule | Hilhi Youth Basketball", robots: { index: false, follow: false } };
++export default function Layout({ children }: { children: React.ReactNode }) {
++  return <>{children}</>;
++}
+diff --git a/app/gym-schedule/page.tsx b/app/gym-schedule/page.tsx
+new file mode 100644
+index 0000000..9e29b0d
+--- /dev/null
++++ b/app/gym-schedule/page.tsx
+@@ -0,0 +1,236 @@
++"use client";
++
++export const dynamic = "force-dynamic";
++import { useCallback, useEffect, useMemo, useState } from "react";
++import { Navbar } from "@/components/navbar";
++import { Footer } from "@/components/footer";
++
++interface Team { name: string; color: string; text: string }
++interface Day { date: string; slots: string[]; cells: string[]; event?: string }
++interface View { title: string; intro: string; teams: Team[]; gyms: string[]; days: Day[]; claims: Record<string, string> }
++
++const PW_KEY = "hilhi-gym-pw";
++const UNAVAILABLE = "#";
++
++const todayPT = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
++const parse = (d: string) => new Date(d + "T12:00:00");
++const dayLabel = (d: string) => parse(d).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
++const monthLabel = (m: string) => parse(m + "-01").toLocaleDateString("en-US", { month: "long", year: "numeric" });
++function mondayOf(d: string) {
++  const x = parse(d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
++  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
++}
++
++export default function GymSchedulePage() {
++  const [pw, setPw] = useState("");
++  const [typed, setTyped] = useState("");
++  const [view, setView] = useState<View | null>(null);
++  const [msg, setMsg] = useState("");
++  const [closed, setClosed] = useState(false);
++  const [busy, setBusy] = useState(false);
++  const [month, setMonth] = useState("");
++  const [mark, setMark] = useState("");
++  const today = todayPT();
++
++  const load = useCallback(async (password: string, quiet = false) => {
++    try {
++      const r = await fetch("/api/gym", { headers: { "x-gym-password": password }, cache: "no-store" });
++      if (r.status === 403) { setClosed(true); setView(null); return false; }
++      if (r.status === 401) { if (!quiet) setMsg("That password is not right. Please try again."); sessionStorage.removeItem(PW_KEY); setView(null); return false; }
++      const d = await r.json();
++      setView(d); setPw(password); setMsg(""); setClosed(false);
++      sessionStorage.setItem(PW_KEY, password);
++      return true;
++    } catch { if (!quiet) setMsg("Could not reach the server. Please try again."); return false; }
++  }, []);
++
++  useEffect(() => {
++    const saved = sessionStorage.getItem(PW_KEY);
++    if (saved) load(saved, true); else fetch("/api/gym").then(r => { if (r.status === 403) setClosed(true); }).catch(() => {});
++  }, [load]);
++
++  // keep the spots fresh while the page stays open
++  useEffect(() => {
++    if (!view || !pw) return;
++    const t = setInterval(() => load(pw, true), 30000);
++    return () => clearInterval(t);
++  }, [view, pw, load]);
++
++  async function unlock(e: React.FormEvent) {
++    e.preventDefault(); setBusy(true); setMsg("");
++    await load(typed.trim());
++    setBusy(false);
++  }
++
++  async function act(action: "claim" | "release", date: string, idx: number, team?: string) {
++    setMsg("");
++    const r = await fetch("/api/gym", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, date, idx, team, password: pw }) });
++    const d = await r.json().catch(() => ({}));
++    if (d.days) setView(d);
++    if (!r.ok) setMsg(d.error || "Something went wrong. Please try again.");
++  }
++
++  const months = useMemo(() => [...new Set((view?.days || []).map(d => d.date.slice(0, 7)))].sort(), [view]);
++  useEffect(() => {
++    if (!months.length || months.includes(month)) return;
++    setMonth(months.includes(today.slice(0, 7)) ? today.slice(0, 7) : months[0]);
++  }, [months, month, today]);
++
++  const weeks = useMemo(() => {
++    const map = new Map<string, Day[]>();
++    (view?.days || []).filter(d => d.date.startsWith(month)).forEach(d => {
++      const k = mondayOf(d.date); map.set(k, [...(map.get(k) || []), d]);
++    });
++    return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]));
++  }, [view, month]);
++
++  const teamStyle = (name: string) => {
++    const t = view?.teams.find(x => x.name === name);
++    return t ? { backgroundColor: t.color, color: t.text } : { backgroundColor: "#666", color: "#fff" };
++  };
++
++  const shell = (children: React.ReactNode) => (
++    <main className="min-h-screen bg-[#080D1A]">
++      <Navbar />
++      {children}
++      <Footer />
++    </main>
++  );
++
++  if (!view) {
++    return shell(
++      <section className="max-w-md mx-auto px-4 pt-36 pb-24">
++        <div className="glass rounded-2xl border border-white/15 p-8">
++          <h1 className="text-2xl font-black text-white mb-2">Youth Gym Schedule</h1>
++          {closed ? (
++            <p className="text-gray-400 text-sm">The gym schedule is not open right now. Please check back soon.</p>
++          ) : (
++            <form onSubmit={unlock} className="space-y-4">
++              <p className="text-gray-400 text-sm">This page is for Hilhi youth coaches. Enter the password you were given.</p>
++              <input type="password" value={typed} onChange={e => setTyped(e.target.value)} placeholder="Password" autoFocus aria-label="Password"
++                className="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/15 text-white placeholder-gray-600 focus:outline-none focus:border-blue-500" />
++              {msg && <p className="text-red-400 text-sm">{msg}</p>}
++              <button disabled={busy || !typed.trim()} className="w-full py-3 rounded-xl bg-gradient-to-r from-[#006aff] to-[#00aaff] text-white font-black disabled:opacity-50">
++                {busy ? "Checking..." : "Open schedule"}
++              </button>
++            </form>
++          )}
++        </div>
++      </section>
++    );
++  }
++
++  return shell(
++    <>
++      <section className="pt-32 pb-6 bg-[#102c59]/60">
++        <div className="max-w-7xl mx-auto px-4">
++          <p className="text-blue-300 text-xs font-bold tracking-[0.25em] uppercase mb-2">Hilhi Youth Basketball &middot; 2026&ndash;2027</p>
++          <h1 className="text-3xl sm:text-4xl font-black text-white">{view.title}</h1>
++        </div>
++      </section>
++
++      <div className="max-w-7xl mx-auto px-4 py-6 space-y-5">
++        <div className="glass rounded-2xl border border-white/10 p-5 space-y-3">
++          {view.intro && <p className="text-amber-300 text-sm font-semibold">{view.intro}</p>}
++          <p className="text-gray-400 text-sm">
++            To take an <strong className="text-white">open</strong> (white) spot, choose your team from the menu in that spot and confirm.
++            You can give back a spot you took with the <strong className="text-white">&times;</strong>. Black spots are not available.
++            Spots in color were assigned and can&apos;t be changed here.
++          </p>
++          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
++            {view.teams.map(t => (
++              <span key={t.name} className="flex items-center gap-1.5 text-xs text-gray-300">
++                <span className="inline-block w-3.5 h-3.5 rounded" style={{ backgroundColor: t.color }} /> {t.name}
++              </span>
++            ))}
++            <span className="flex items-center gap-1.5 text-xs text-gray-300"><span className="inline-block w-3.5 h-3.5 rounded bg-white" /> Open</span>
++            <span className="flex items-center gap-1.5 text-xs text-gray-300"><span className="inline-block w-3.5 h-3.5 rounded bg-black border border-white/30" /> Not available</span>
++          </div>
++          <label className="text-sm text-gray-300 flex flex-wrap items-center gap-2">Highlight my team
++            <select value={mark} onChange={e => setMark(e.target.value)} className="px-2 py-1.5 rounded-lg bg-gray-800 border border-white/15 text-white text-sm">
++              <option value="">Show everything</option>
++              {view.teams.map(t => <option key={t.name} value={t.name}>{t.name}</option>)}
++            </select>
++          </label>
++        </div>
++
++        <div className="flex flex-wrap gap-2">
++          {months.map(m => (
++            <button key={m} type="button" onClick={() => setMonth(m)}
++              className={`px-5 py-2 rounded-full text-sm font-bold ${month === m ? "bg-blue-600 text-white" : "bg-white/10 text-gray-300 hover:bg-white/20"}`}>{monthLabel(m)}</button>
++          ))}
++        </div>
++
++        {msg && <div className="rounded-xl bg-red-500/10 border border-red-500/20 px-4 py-3 text-sm text-red-300">{msg}</div>}
++
++        {weeks.map(([monday, days]) => (
++          <section key={monday} className="space-y-2">
++            <h2 className="text-gray-400 text-xs font-bold tracking-widest uppercase">Week of {parse(monday).toLocaleDateString("en-US", { month: "long", day: "numeric" })}</h2>
++            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
++              {days.map(day => {
++                const past = day.date < today;
++                if (day.event) {
++                  return (
++                    <div key={day.date} className="rounded-2xl border border-yellow-300/40 bg-yellow-300 p-4 text-center self-start">
++                      <div className="text-black/70 text-xs font-bold">{dayLabel(day.date)}</div>
++                      <div className="text-black font-black">{day.event}</div>
++                    </div>
++                  );
++                }
++                return (
++                  <div key={day.date} className={`glass rounded-2xl border border-white/10 p-3 ${past ? "opacity-60" : ""}`}>
++                    <h3 className="text-white font-black text-sm mb-2">{dayLabel(day.date)}{past && <span className="ml-2 text-xs font-semibold text-gray-400">past</span>}</h3>
++                    <div className="grid grid-cols-[84px_1fr_1fr] gap-1 items-stretch">
++                      <div />
++                      {day.slots.map(s => <div key={s} className="text-[10px] text-gray-300 text-center font-semibold bg-white/10 rounded py-1 leading-tight">{s}</div>)}
++                      {view.gyms.map((gym, g) => (
++                        <div key={gym} className="contents">
++                          <div className="text-[11px] text-gray-300 leading-tight flex items-center pr-1">{gym}</div>
++                          {[0, 1].map(s => {
++                            const idx = g * 2 + s;
++                            const base = day.cells[idx] ?? UNAVAILABLE;
++                            const claimed = base === "" ? view.claims[`${day.date}|${idx}`] || "" : "";
++                            const team = base === "" ? claimed : base;
++                            if (base === UNAVAILABLE) {
++                              return <div key={idx} className="h-9 rounded bg-black border border-white/15" role="img" aria-label={`${gym} ${day.slots[s]}: not available`} title="Not available" />;
++                            }
++                            if (team) {
++                              const dim = mark && mark !== team;
++                              return (
++                                <div key={idx} className={`h-9 rounded flex items-center justify-center gap-1 px-1 text-[11px] font-bold text-center leading-tight ${dim ? "opacity-25" : ""} ${claimed ? "ring-2 ring-white/70" : ""}`}
++                                  style={teamStyle(team)} title={claimed ? "Taken by a coach" : "Assigned"}>
++                                  <span>{team}</span>
++                                  {claimed && !past && (
++                                    <button type="button" aria-label={`Give back ${gym} ${day.slots[s]}`} title="Give back this spot"
++                                      onClick={() => { if (confirm(`Give back ${gym}, ${dayLabel(day.date)}, ${day.slots[s]} (${team})?`)) act("release", day.date, idx); }}
++                                      className="ml-0.5 px-1 rounded bg-black/30 hover:bg-black/50 text-white text-xs leading-none">&times;</button>
++                                  )}
++                                </div>
++                              );
++                            }
++                            return (
++                              <select key={idx} value="" disabled={past} aria-label={`${gym} ${day.slots[s]}: open, choose your team`}
++                                onChange={e => {
++                                  const t = e.target.value; e.target.value = "";
++                                  if (t && confirm(`Take ${gym} on ${dayLabel(day.date)}, ${day.slots[s]}, for ${t}?`)) act("claim", day.date, idx, t);
++                                }}
++                                className="h-9 w-full rounded bg-white text-gray-800 text-[11px] font-semibold px-1 disabled:opacity-60 cursor-pointer">
++                                <option value="">Open</option>
++                                {view.teams.map(t => <option key={t.name} value={t.name}>{t.name}</option>)}
++                              </select>
++                            );
++                          })}
++                        </div>
++                      ))}
++                    </div>
++                  </div>
++                );
++              })}
++            </div>
++          </section>
++        ))}
++        {weeks.length === 0 && <p className="text-gray-400 py-8 text-center">No schedule has been posted for this month yet.</p>}
++      </div>
++    </>
++  );
++}
+diff --git a/components/navbar.tsx b/components/navbar.tsx
+index e1de8fe..0ed5ca5 100644
+--- a/components/navbar.tsx
++++ b/components/navbar.tsx
+@@ -18,6 +18,7 @@ const DEFAULTS: Record<string, string> = {
+   labelContact:      "Contact",
+   labelHSRoster:     "HS Roster",
+   labelConcessions:  "Concessions",
++  labelGym:          "Gym Schedule",
+   labelHSSchedule:   "HS Schedule",
+ };
+ 
+@@ -33,6 +34,7 @@ interface NavConfig {
+   showHSSchedule:    boolean;
+   showHSRoster:      boolean;
+   showConcessions:   boolean;
++  showGym:           boolean;
+   showMerch:         boolean;
+   showFilmRoom:      boolean;
+   showContact:       boolean;
+@@ -50,6 +52,7 @@ interface NavConfig {
+   labelContact:      string;
+   labelHSRoster:     string;
+   labelConcessions:  string;
++  labelGym:          string;
+   labelHSSchedule:   string;
+   stackLabels:       boolean;
+ }
+@@ -85,12 +88,12 @@ export function Navbar() {
+     showTryouts:  true,
+     showHome: true, showAbout: true, showPrograms: true, showCamps: true,
+     showTournaments: true, showYouthCoaches: true, showHSCoaches: true,
+-    showHSSchedule: true, showHSRoster: true, showConcessions: true, showMerch: true, showFilmRoom: true, showContact: true,
++    showHSSchedule: true, showHSRoster: true, showConcessions: true, showGym: true, showMerch: true, showFilmRoom: true, showContact: true,
+     showRegisterCta: true,
+     labelHome: "", labelAbout: "", labelPrograms: "", labelCamps: "",
+     labelTournaments: "", labelTryout: "", labelYouthCoaches: "",
+     labelHSCoaches: "", labelMerch: "", labelFilmRoom: "", labelContact: "",
+-    labelHSRoster: "", labelConcessions: "", labelHSSchedule: "", stackLabels: true,
++    labelHSRoster: "", labelConcessions: "", labelGym: "", labelHSSchedule: "", stackLabels: true,
+   });
+   const [raffleOpen, setRaffleOpen] = useState(false);
+   const campRef = useRef<HTMLDivElement>(null);
+@@ -134,6 +137,7 @@ export function Navbar() {
+             showHSSchedule:    nb.showHSSchedule    !== false,
+             showHSRoster:      nb.showHSRoster      !== false,
+             showConcessions:   nb.showConcessions   !== false,
++            showGym:           nb.showGym           !== false,
+             showMerch:         nb.showMerch         !== false,
+             showFilmRoom:      nb.showFilmRoom      !== false,
+             showContact:       nb.showContact       !== false,
+@@ -151,6 +155,7 @@ export function Navbar() {
+             labelContact:      nb.labelContact      ?? "",
+             labelHSRoster:     nb.labelHSRoster     ?? "",
+             labelConcessions:  nb.labelConcessions  ?? "",
++            labelGym:          nb.labelGym          ?? "",
+             labelHSSchedule:   nb.labelHSSchedule   ?? "",
+             stackLabels:       nb.stackLabels       !== false,
+           });
+@@ -174,6 +179,7 @@ export function Navbar() {
+     ...(navConfig.showTournaments  ? [{ label: lbl(navConfig, "labelTournaments"), href: "/tournaments" }] : []),
+     ...(navConfig.showTryouts      ? [{ label: lbl(navConfig, "labelTryout"),      href: "/tryout" }] : []),
+     ...(navConfig.showYouthCoaches ? [{ label: lbl(navConfig, "labelYouthCoaches"), href: "/youth-coaches" }] : []),
++    ...(navConfig.showGym          ? [{ label: lbl(navConfig, "labelGym"),          href: "/gym-schedule" }] : []),
+     ...(navConfig.showHSCoaches    ? [{ label: lbl(navConfig, "labelHSCoaches"),    href: "/high-school-coaches" }] : []),
+     ...(navConfig.showHSRoster     ? [{ label: lbl(navConfig, "labelHSRoster"),     href: "/high-school-roster" }] : []),
+     ...(navConfig.showConcessions  ? [{ label: lbl(navConfig, "labelConcessions"),  href: "/concessions" }] : []),
+diff --git a/lib/content.ts b/lib/content.ts
+index 6eee685..b31f35c 100644
+--- a/lib/content.ts
++++ b/lib/content.ts
+@@ -156,6 +156,7 @@ export interface SiteContent {
+     showHSSchedule:   boolean;
+     showHSRoster:     boolean;
+     showConcessions:  boolean;
++    showGym:          boolean;
+     showMerch:        boolean;
+     showFilmRoom:     boolean;
+     showContact:      boolean;
+@@ -174,6 +175,7 @@ export interface SiteContent {
+     labelContact:      string;
+     labelHSRoster:     string;
+     labelConcessions:  string;
++    labelGym:          string;
+     labelHSSchedule:   string;
+     stackLabels:       boolean; // two-word tab names shown on two lines
+   };
+@@ -300,6 +302,7 @@ export const DEFAULTS: SiteContent = {
+     showHSSchedule:   true,
+     showHSRoster:     true,
+     showConcessions:  true,
++    showGym:          true,
+     showMerch:        true,
+     showFilmRoom:     true,
+     showContact:      true,
+@@ -317,6 +320,7 @@ export const DEFAULTS: SiteContent = {
+     labelContact:      "",
+     labelHSRoster:     "",
+     labelConcessions:  "",
++    labelGym:          "",
+     labelHSSchedule:   "",
+     stackLabels:       true,
+   },
+diff --git a/lib/gym.ts b/lib/gym.ts
+new file mode 100644
+index 0000000..ea0de3d
+--- /dev/null
++++ b/lib/gym.ts
+@@ -0,0 +1,145 @@
++// Youth gym schedule: which team has which gym and time, which spots are open, and the coaches' password.
++// Stored with the rest of the site data (Redis when configured, otherwise a local file).
++// The schedule is only sent to a browser after the server has checked the coaches' password.
++
++import fs from "fs";
++import path from "path";
++import { timingSafeEqual } from "crypto";
++
++const FILE   = path.join(process.cwd(), "data", "gym.json");
++const KV_KEY = "hilhi_gym";
++
++const getRedisUrl   = () => process.env.KV_REST_API_URL   || process.env.UPSTASH_REDIS_REST_URL   || "";
++const getRedisToken = () => process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || "";
++const hasKV         = () => !!(getRedisUrl() && getRedisToken());
++
++async function getRedis() {
++  const { Redis } = await import("@upstash/redis");
++  return new Redis({ url: getRedisUrl(), token: getRedisToken() });
++}
++
++export interface GymTeam { name: string; color: string; text: string }
++
++/** One date. cells has 10 entries: gym 0 slot 0, gym 0 slot 1, gym 1 slot 0 ...
++ *  "#" = not available (blacked out), "" = open, anything else = the team that has it. */
++export interface GymDay { date: string; slots: string[]; cells: string[]; event?: string }
++
++export interface GymData {
++  enabled:  boolean;
++  password: string;                   // empty = page is closed until the admin sets one
++  title:    string;
++  intro:    string;
++  teams:    GymTeam[];
++  gyms:     string[];
++  days:     GymDay[];
++  claims:   Record<string, string>;   // "YYYY-MM-DD|<cell index>" -> team a coach took from an open spot
++}
++
++export const UNAVAILABLE = "#";
++export const CELLS = 10;
++
++export const GYMS = ["South Meadows Main", "South Meadows Back", "Rosedale", "Tamarack", "WL Henry"];
++
++export const TEAMS: GymTeam[] = [
++  { name: "3/4 Boys",       color: "#bf9000", text: "#ffffff" },
++  { name: "5th Grade Boys", color: "#6aa84f", text: "#ffffff" },
++  { name: "6th Boys",       color: "#6d9eeb", text: "#0b1220" },
++  { name: "7th Boys",       color: "#00e5ff", text: "#06222a" },
++  { name: "8th-A Boys",     color: "#e60000", text: "#ffffff" },
++  { name: "8th-B Boys",     color: "#ff9900", text: "#1a1000" },
++];
++
++/** Time slots: the second slot starts at 7:20 on Mondays and Tuesdays and 7:25 on the other days. */
++export function slotsFor(date: string): string[] {
++  const dow = new Date(date + "T12:00:00Z").getUTCDay();
++  return ["6:00pm-7:25pm", dow === 1 || dow === 2 ? "7:20pm-8:55pm" : "7:25pm-8:55pm"];
++}
++
++// Seed schedule, December to February. Each day is 10 letters: for each gym (in order) the 6:00 slot then the second slot.
++// X = not available, . = open, 3 = 3/4 Boys, 5 = 5th Grade Boys, 6 = 6th Boys, 7 = 7th Boys, A = 8th-A Boys, B = 8th-B Boys.
++const CODE: Record<string, string> = { X: UNAVAILABLE, ".": "", "3": "3/4 Boys", "5": "5th Grade Boys", "6": "6th Boys", "7": "7th Boys", A: "8th-A Boys", B: "8th-B Boys" };
++const SEED: [string, string][] = [
++  ["2026-12-01", "XXXXXXXX3A"], ["2026-12-02", "5A67XXXXXX"], ["2026-12-03", "XXXXXX5BAA"], ["2026-12-04", "X.X.6B.A37"],
++  ["2026-12-07", "XXXX6B3AXX"], ["2026-12-08", "XXXXXXXXXX"], ["2026-12-09", "675BXX.AXX"], ["2026-12-10", "XXXXXX3AXX"], ["2026-12-11", "XXXX5XAA6."],
++  ["2026-12-14", "675BXXAAXX"], ["2026-12-15", "XXXX3AXXXX"], ["2026-12-16", "XXXXXXA7XX"], ["2026-12-17", "XXXX5BXXXX"], ["2026-12-18", "X.X...673."],
++  ["2027-01-01", "XXXXXXXXXX"],
++  ["2027-01-04", "XXXXXX.BAA"], ["2027-01-05", "XXXXXX3..A"], ["2027-01-06", "AA..XX..5."], ["2027-01-07", "XXXXXXBB5."], ["2027-01-08", "AA....3.5."],
++  ["2027-01-11", "XXXXXX5BXX"], ["2027-01-12", "XXXX3AXXXX"], ["2027-01-13", "AA.5XX..XX"], ["2027-01-14", "XXXXXXBBXX"], ["2027-01-15", "AA3......."],
++  ["2027-01-18", "XXXXXXXXXX"], ["2027-01-19", "XXXXXXXXXX"], ["2027-01-20", "AA.BXXXXXX"], ["2027-01-21", "XXXXXXXXXX"], ["2027-01-22", "XX3.BBAA5."],
++  ["2027-01-25", "XXXXXX5BXX"], ["2027-01-26", "XXXXXXXXXX"], ["2027-01-27", "3.5.XXAAXX"], ["2027-01-28", "XXXXXX.AXX"], ["2027-01-29", "AA.B......"],
++  ["2027-02-01", "XXXX.B..AA"], ["2027-02-02", "XXXXXXXXXX"], ["2027-02-03", "AA..XX.BXX"], ["2027-02-04", "XXXXXXBAXX"], ["2027-02-05", "AA........"],
++  ["2027-02-08", "XXXXXX..XX"], ["2027-02-09", "XXXXXXXXXX"], ["2027-02-10", "AA..XX..XX"], ["2027-02-11", "XXXXXX.AXX"], ["2027-02-12", "AA........"],
++  ["2027-02-15", "XXXXXXXXXX"], ["2027-02-16", "XXXXXXXXXX"], ["2027-02-17", "XXXXXX.AXX"], ["2027-02-18", "XXXXXX.AXX"], ["2027-02-19", "AA........"],
++  ["2027-02-22", "XXXXXXXXXX"], ["2027-02-23", "XXXXXXXXXX"], ["2027-02-24", "AA..XXXXXX"], ["2027-02-25", "XXXXXXXXXX"], ["2027-02-26", "......XX.."],
++];
++const EVENTS: [string, string][] = [
++  ["2026-12-05", "Winter Tip-Off @ Hilhi"], ["2026-12-06", "Winter Tip-Off @ Hilhi"],
++  ["2027-01-16", "MLK Classic @ Hilhi"],    ["2027-01-17", "MLK Classic @ Hilhi"],
++  ["2027-02-06", "Winter Final @ Hilhi"],   ["2027-02-07", "Winter Final @ Hilhi"],
++];
++
++export function seedDays(): GymDay[] {
++  const days: GymDay[] = SEED.map(([date, s]) => ({ date, slots: slotsFor(date), cells: s.split("").map(c => CODE[c]) }));
++  EVENTS.forEach(([date, event]) => days.push({ date, slots: [], cells: [], event }));
++  return days.sort((a, b) => a.date.localeCompare(b.date));
++}
++
++export const DEFAULTS: GymData = {
++  enabled:  true,
++  password: "",
++  title:    "Youth Gym Schedule",
++  intro:    "Black spots are not available. Coaches can take an open spot by choosing their team in that spot.",
++  teams:    TEAMS,
++  gyms:     GYMS,
++  days:     seedDays(),
++  claims:   {},
++};
++
++export async function getGym(): Promise<GymData> {
++  let saved: Partial<GymData> | null = null;
++  try {
++    if (hasKV()) saved = await (await getRedis()).get<Partial<GymData>>(KV_KEY);
++    else if (fs.existsSync(FILE)) saved = JSON.parse(fs.readFileSync(FILE, "utf-8") || "null");
++  } catch { saved = null; }
++  return {
++    ...DEFAULTS,
++    ...(saved ?? {}),
++    teams:  saved?.teams?.length ? saved.teams : DEFAULTS.teams,
++    gyms:   saved?.gyms?.length  ? saved.gyms  : DEFAULTS.gyms,
++    days:   Array.isArray(saved?.days) ? saved!.days! : DEFAULTS.days,
++    claims: saved?.claims ?? {},
++  };
++}
++
++export async function saveGym(d: GymData): Promise<void> {
++  if (hasKV()) { await (await getRedis()).set(KV_KEY, d); return; }
++  fs.mkdirSync(path.dirname(FILE), { recursive: true });
++  fs.writeFileSync(FILE, JSON.stringify(d, null, 2));
++}
++
++/** Constant-time password check (capitals ignored). An empty saved password never matches. */
++export function passwordOk(saved: string, given: string): boolean {
++  const a = Buffer.from((saved || "").trim().toLowerCase());
++  const b = Buffer.from((given || "").trim().toLowerCase());
++  if (a.length === 0 || a.length !== b.length) return false;
++  return timingSafeEqual(a, b);
++}
++
++/** What a coach may see: never the password. */
++export function publicView(d: GymData) {
++  return { title: d.title, intro: d.intro, teams: d.teams, gyms: d.gyms, days: d.days, claims: d.claims };
++}
++
++export const claimKey = (date: string, idx: number) => `${date}|${idx}`;
++
++/** The team in a spot: what the schedule says, else what a coach took. "" = open, "#" = not available. */
++export function cellTeam(d: GymData, day: GymDay, idx: number): string {
++  const base = day.cells[idx] ?? UNAVAILABLE;
++  if (base !== "") return base;
++  return d.claims[claimKey(day.date, idx)] || "";
++}
++
++export const isDate = (s: unknown): s is string => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(Date.parse(s + "T12:00:00Z"));
++
++/** Today's date in Oregon (YYYY-MM-DD). */
++export const todayPT = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
